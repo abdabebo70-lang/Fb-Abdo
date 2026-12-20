@@ -38,8 +38,9 @@ public class MainActivity extends Activity {
     private static final String LOGIN_URL =
             "https://www.facebook.com/login";
 
+    // رابط مباشر لصفحة المصادقة الثنائية 2FA
     private static final String SECURITY_URL =
-            "https://www.facebook.com/settings?tab=security";
+            "https://www.facebook.com/security/2fac/settings";
 
     private static final String BOT_URL =
             "https://t.me/Opop4371_bot";
@@ -232,13 +233,12 @@ public class MainActivity extends Activity {
 
                 if (url == null) return false;
 
-                // 1) اعتراض الروابط غير القياسية (fbapp://, intent://, market:// ...)
+                // اعتراض الروابط غير القياسية (fbapp://, intent://, market:// ...)
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                         startActivity(intent);
                     } catch (Exception ignored) {
-                        // تجاهل بصمت إذا لم يوجد تطبيق مناسب
                     }
                     return true;
                 }
@@ -246,7 +246,6 @@ public class MainActivity extends Activity {
                 Uri uri = Uri.parse(url);
                 String host = uri.getHost();
 
-                // 2) الروابط العادية داخل فيسبوك تبقى في WebView
                 if (host != null &&
                         (host.equalsIgnoreCase("facebook.com") ||
                          host.endsWith(".facebook.com") ||
@@ -255,7 +254,6 @@ public class MainActivity extends Activity {
                     return false;
                 }
 
-                // 3) الروابط الخارجية http/https تفتح في المتصفح
                 if ("http".equalsIgnoreCase(uri.getScheme()) ||
                         "https".equalsIgnoreCase(uri.getScheme())) {
                     try {
@@ -504,8 +502,28 @@ public class MainActivity extends Activity {
         clipboard.setPrimaryClip(clip);
     }
 
+    // استخراج ID من كوكيز c_user
+    private String getCUserFromCookies() {
+        try {
+            CookieManager manager = CookieManager.getInstance();
+            manager.flush();
+
+            String cookies = manager.getCookie("https://www.facebook.com");
+
+            if (cookies == null || cookies.isEmpty()) return null;
+
+            Matcher matcher = Pattern.compile("c_user=(\\d+)").matcher(cookies);
+
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     // ============================================================
-    // زر ID
+    // زر ID (محسّن: الرابط + c_user + HTML + ميتا تاج)
     // ============================================================
     private void copyFacebookId() {
 
@@ -518,15 +536,8 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // 1) من الرابط الحالي
         String currentUrl = web.getUrl();
-
-        if (currentUrl == null || currentUrl.isEmpty()) {
-            Toast.makeText(this,
-                    "افتح الملف الشخصي أولاً",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
         String facebookId = extractIdFromUrl(currentUrl);
 
         if (facebookId != null) {
@@ -537,21 +548,50 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // 2) من كوكيز c_user (أضمن طريقة لحسابك المسجل)
+        String cUserId = getCUserFromCookies();
+        if (cUserId != null) {
+            copyToClipboard("Facebook ID", cUserId);
+            Toast.makeText(this,
+                    "تم نسخ Facebook ID: " + cUserId,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        // 3) البحث داخل HTML وميتا تاج عبر JavaScript
         web.evaluateJavascript(
                 "(function(){" +
-                "  var html = document.documentElement.innerHTML;" +
-                "  var patterns = [" +
-                "    /\"userID\"\\s*:\\s*\"(\\d+)\"/," +
-                "    /\"profile_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "    /\"uid\"\\s*:\\s*\"(\\d+)\"/," +
-                "    /facebook\\.com\\/profile\\.php\\?id=(\\d+)/," +
-                "    /\"actor_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "    /\"entity_id\"\\s*:\\s*\"(\\d+)\"/" +
-                "  ];" +
-                "  for (var i=0;i<patterns.length;i++){" +
-                "    var m = html.match(patterns[i]);" +
-                "    if (m && m[1]) return m[1];" +
-                "  }" +
+                "  try {" +
+                "    var html = document.documentElement.innerHTML;" +
+                "    var patterns = [" +
+                "      /\"userID\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"profile_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"user_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"account_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"uid\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /facebook\\.com\\/profile\\.php\\?id=(\\d+)/," +
+                "      /fb:\\/\\/profile\\/(\\d+)/," +
+                "      /\"actor_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"entity_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "      /\"identifier\"\\s*:\\s*\"(\\d+)\"/" +
+                "    ];" +
+                "    for (var i=0;i<patterns.length;i++){" +
+                "      var m = html.match(patterns[i]);" +
+                "      if (m && m[1]) return m[1];" +
+                "    }" +
+                "    var metas = document.querySelectorAll('meta');" +
+                "    for (var j=0;j<metas.length;j++){" +
+                "      var c = metas[j].getAttribute('content') || '';" +
+                "      var mm = c.match(/profile\\/(\\d+)/) || c.match(/profile\\.php\\?id=(\\d+)/);" +
+                "      if (mm && mm[1]) return mm[1];" +
+                "    }" +
+                "    var links = document.querySelectorAll('a[href*=\"profile.php?id=\"]');" +
+                "    for (var k=0;k<links.length;k++){" +
+                "      var href = links[k].getAttribute('href') || '';" +
+                "      var mm2 = href.match(/id=(\\d+)/);" +
+                "      if (mm2 && mm2[1]) return mm2[1];" +
+                "    }" +
+                "  } catch(e){}" +
                 "  return '';" +
                 "})()",
                 value -> {
@@ -581,6 +621,8 @@ public class MainActivity extends Activity {
 
     private String extractIdFromUrl(String url) {
         try {
+            if (url == null) return null;
+
             Uri uri = Uri.parse(url);
 
             String queryId = uri.getQueryParameter("id");
@@ -730,7 +772,7 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // 2FA: يفتح داخل الـ WebView للحساب الحالي
+    // 2FA: يفتح صفحة المصادقة الثنائية مباشرة داخل WebView
     // ============================================================
     private void openTwoFactorSettings() {
 
@@ -760,7 +802,7 @@ public class MainActivity extends Activity {
         web.loadUrl(SECURITY_URL);
 
         Toast.makeText(this,
-                "جاري فتح إعدادات الأمان... اختر المصادقة الثنائية",
+                "جاري فتح صفحة المصادقة الثنائية...",
                 Toast.LENGTH_LONG).show();
     }
 
