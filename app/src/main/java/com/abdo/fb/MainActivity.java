@@ -53,9 +53,6 @@ public class MainActivity extends Activity {
     private final int BAR_COLOR =
             Color.rgb(22, 43, 78);
 
-    private final int TILE_COLOR =
-            Color.rgb(31, 53, 88);
-
     private final int LIGHT_BACKGROUND =
             Color.rgb(245, 247, 250);
 
@@ -137,10 +134,9 @@ public class MainActivity extends Activity {
                 View.LAYOUT_DIRECTION_LTR
         );
 
-        // زر نسخ ID
+        // زر ID وزر Bot
 
         View idButton = makeHeaderTile("🆔", "ID");
-
         View botButton = makeHeaderTile("🤖", "Bot");
 
         leftControls.addView(
@@ -152,7 +148,6 @@ public class MainActivity extends Activity {
         );
 
         idButton.setOnClickListener(v -> copyFacebookID());
-
         botButton.setOnClickListener(v -> openBot());
 
         // الاسم الملون
@@ -215,7 +210,9 @@ public class MainActivity extends Activity {
                         dp(53)
                 ));
 
+        // =========================
         // تنزيل الشريط العلوي
+        // =========================
 
         LinearLayout.LayoutParams headerParams =
                 new LinearLayout.LayoutParams(
@@ -223,8 +220,9 @@ public class MainActivity extends Activity {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
 
+        // المسافة الجديدة 35dp بدلاً من 15dp
         headerParams.setMargins(
-                0, dp(15), 0, 0
+                0, dp(35), 0, 0
         );
 
         root.addView(header, headerParams);
@@ -467,8 +465,6 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // البحث أولاً في الرابط
-
         Uri uri = Uri.parse(currentUrl);
 
         String id = uri.getQueryParameter("id");
@@ -477,8 +473,6 @@ public class MainActivity extends Activity {
             copyToClipboard(id);
             return;
         }
-
-        // البحث داخل صفحة فيسبوك
 
         String script =
                 "(function() {" +
