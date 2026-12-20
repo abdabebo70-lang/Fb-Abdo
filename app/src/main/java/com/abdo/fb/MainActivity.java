@@ -81,40 +81,64 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // Top bar
+        // Header: left = dark mode and Bot; center = multicolour title;
+        // right = clear browsing and cookies. Extra top space lowers the bar.
         header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(8), dp(7), dp(8), dp(7));
+        header.setPadding(dp(5), dp(12), dp(5), dp(8));
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        header.setBackgroundColor(DARK);
 
-        TextView title = new TextView(this);
-        title.setText("FB ABDO");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(24);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        title.setSingleLine(true);
+        LinearLayout leftControls = new LinearLayout(this);
+        leftControls.setOrientation(LinearLayout.HORIZONTAL);
+        leftControls.setGravity(Gravity.CENTER);
+        leftControls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
+        LinearLayout rightControls = new LinearLayout(this);
+        rightControls.setOrientation(LinearLayout.HORIZONTAL);
+        rightControls.setGravity(Gravity.CENTER);
+        rightControls.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
 
-        TextView clearButton = makeIconButton("🗑️", "مسح بيانات التصفح");
-        TextView cookiesButton = makeIconButton("🍪", "التحكم في الكوكيز");
-        TextView themeButton = makeIconButton("🌙", "الوضع الداكن");
-        TextView botButton = makeIconButton("🤖", "فتح البوت");
+        View darkButton = makeHeaderTile("🌙", "داكن");
+        View botButton = makeHeaderTile("🤖", "Bot");
+        leftControls.addView(darkButton, headerTileParams());
+        leftControls.addView(botButton, headerTileParams());
 
-        header.addView(clearButton, iconParams());
-        header.addView(cookiesButton, iconParams());
-        header.addView(themeButton, iconParams());
-        header.addView(botButton, iconParams());
+        darkButton.setOnClickListener(v -> toggleDarkMode());
+        botButton.setOnClickListener(v -> openBot());
+
+        LinearLayout title = new LinearLayout(this);
+        title.setOrientation(LinearLayout.HORIZONTAL);
+        title.setGravity(Gravity.CENTER);
+        title.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        addTitleLetter(title, "𝓕", Color.rgb(255, 105, 105));
+        addTitleLetter(title, "𝓑", Color.rgb(255, 190, 75));
+        addTitleLetter(title, " ", Color.WHITE);
+        addTitleLetter(title, "𝓐", Color.rgb(75, 205, 255));
+        addTitleLetter(title, "𝓫", Color.rgb(115, 230, 150));
+        addTitleLetter(title, "𝓭", Color.rgb(205, 145, 255));
+        addTitleLetter(title, "𝓸", Color.rgb(255, 135, 195));
+
+        View clearButton = makeHeaderTile("🗑️", "السلة");
+        View cookiesButton = makeHeaderTile("🍪", "الكوكيز");
+        rightControls.addView(clearButton, headerTileParams());
+        rightControls.addView(cookiesButton, headerTileParams());
 
         clearButton.setOnClickListener(v -> confirmClearBrowsingData());
         cookiesButton.setOnClickListener(v -> showCookiesDialog());
-        themeButton.setOnClickListener(v -> toggleDarkMode());
-        botButton.setOnClickListener(v -> openBot());
+
+        header.addView(leftControls, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(62)
+        ));
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(62), 1));
+        header.addView(rightControls, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(62)
+        ));
 
         root.addView(header);
 
-        // Subtitle
         subtitle = new TextView(this);
         subtitle.setText("متصفح فيسبوك الخاص بك");
         subtitle.setTextSize(13);
@@ -122,7 +146,6 @@ public class MainActivity extends Activity {
         subtitle.setPadding(dp(8), dp(8), dp(8), dp(8));
         root.addView(subtitle);
 
-        // Loading progress
         progress = new ProgressBar(
                 this, null, android.R.attr.progressBarStyleHorizontal
         );
@@ -134,7 +157,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
         ));
 
-        // Facebook WebView
         web = new WebView(this);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -147,7 +169,6 @@ public class MainActivity extends Activity {
         settings.setDisplayZoomControls(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
-
         web.setBackgroundColor(Color.WHITE);
 
         CookieManager cookieManager = CookieManager.getInstance();
@@ -157,11 +178,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                // Keep Facebook pages inside this app. Open external links
-                // outside the app only when they are not Facebook domains.
-                if (url == null) {
-                    return false;
-                }
+                if (url == null) return false;
 
                 Uri uri = Uri.parse(url);
                 String host = uri.getHost();
@@ -204,9 +221,7 @@ public class MainActivity extends Activity {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 progress.setProgress(newProgress);
-                progress.setVisibility(
-                        newProgress < 100 ? View.VISIBLE : View.GONE
-                );
+                progress.setVisibility(newProgress < 100 ? View.VISIBLE : View.GONE);
             }
         });
 
@@ -214,7 +229,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
         ));
 
-        // Bottom navigation bar
         navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setGravity(Gravity.CENTER);
@@ -237,7 +251,6 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "لا توجد صفحة سابقة", Toast.LENGTH_SHORT).show();
             }
         });
-
         home.setOnClickListener(v -> web.loadUrl(HOME_URL));
         refresh.setOnClickListener(v -> web.reload());
         twoFa.setOnClickListener(v -> openTwoFactorSettings());
@@ -247,19 +260,54 @@ public class MainActivity extends Activity {
         applyTheme();
     }
 
-    private TextView makeIconButton(String text, String description) {
-        TextView button = new TextView(this);
-        button.setText(text);
-        button.setTextSize(19);
-        button.setGravity(Gravity.CENTER);
-        button.setContentDescription(description);
-        button.setClickable(true);
-        button.setFocusable(true);
-        return button;
+    private View makeHeaderTile(String emoji, String label) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER);
+        tile.setPadding(dp(2), dp(3), dp(2), dp(3));
+        tile.setBackgroundColor(Color.rgb(38, 48, 62));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        tile.setContentDescription(label);
+
+        TextView icon = new TextView(this);
+        icon.setText(emoji);
+        icon.setTextSize(19);
+        icon.setGravity(Gravity.CENTER);
+
+        TextView caption = new TextView(this);
+        caption.setText(label);
+        caption.setTextColor(Color.WHITE);
+        caption.setTextSize(9);
+        caption.setGravity(Gravity.CENTER);
+        caption.setSingleLine(true);
+
+        tile.addView(icon, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(29)
+        ));
+        tile.addView(caption, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(16)
+        ));
+        return tile;
     }
 
-    private LinearLayout.LayoutParams iconParams() {
-        return new LinearLayout.LayoutParams(dp(42), dp(48));
+    private LinearLayout.LayoutParams headerTileParams() {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(dp(49), dp(54));
+        params.setMargins(dp(2), 0, dp(2), 0);
+        return params;
+    }
+
+    private void addTitleLetter(LinearLayout title, String letter, int color) {
+        TextView part = new TextView(this);
+        part.setText(letter);
+        part.setTextColor(color);
+        part.setTextSize(23);
+        part.setTypeface(Typeface.DEFAULT_BOLD);
+        part.setGravity(Gravity.CENTER);
+        title.addView(part, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(58)
+        ));
     }
 
     private Button makeButton(String text) {
@@ -289,26 +337,23 @@ public class MainActivity extends Activity {
                         web.clearHistory();
                         web.clearFormData();
                     }
-                    Toast.makeText(
-                            this,
+                    Toast.makeText(this,
                             "تم مسح بيانات التصفح مع الاحتفاظ بتسجيل الدخول",
-                            Toast.LENGTH_LONG
-                    ).show();
+                            Toast.LENGTH_LONG).show();
                 })
                 .show();
     }
 
     private void showCookiesDialog() {
-        String state = cookiesEnabled
+        String message = cookiesEnabled
                 ? "الكوكيز مفعّلة. تعطيلها قد يؤثر على تسجيل الدخول."
                 : "الكوكيز معطّلة. تفعيلها يساعد على الاحتفاظ بتسجيل الدخول.";
 
         new AlertDialog.Builder(this)
                 .setTitle("التحكم في الكوكيز 🍪")
-                .setMessage(state)
+                .setMessage(message)
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton(
-                        cookiesEnabled ? "تعطيل الكوكيز" : "تفعيل الكوكيز",
+                .setPositiveButton(cookiesEnabled ? "تعطيل الكوكيز" : "تفعيل الكوكيز",
                         (dialog, which) -> {
                             cookiesEnabled = !cookiesEnabled;
                             prefs.edit().putBoolean("cookies", cookiesEnabled).apply();
@@ -319,15 +364,11 @@ public class MainActivity extends Activity {
                                 manager.setAcceptThirdPartyCookies(web, cookiesEnabled);
                             }
 
-                            Toast.makeText(
-                                    this,
-                                    cookiesEnabled
-                                            ? "تم تفعيل الكوكيز"
+                            Toast.makeText(this,
+                                    cookiesEnabled ? "تم تفعيل الكوكيز"
                                             : "تم تعطيل قبول الكوكيز الجديدة",
-                                    Toast.LENGTH_LONG
-                            ).show();
-                        }
-                )
+                                    Toast.LENGTH_LONG).show();
+                        })
                 .show();
     }
 
@@ -338,9 +379,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyTheme() {
-        if (root == null) {
-            return;
-        }
+        if (root == null) return;
 
         int background = darkMode ? DARK : Color.WHITE;
         int panel = darkMode ? DARK_PANEL : LIGHT_BACKGROUND;
@@ -371,10 +410,10 @@ public class MainActivity extends Activity {
 
     private void openBot() {
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL));
-            startActivity(intent);
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL)));
         } catch (Exception e) {
-            Toast.makeText(this, "تعذر فتح Telegram أو رابط البوت", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر فتح Telegram أو رابط البوت",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
@@ -383,16 +422,14 @@ public class MainActivity extends Activity {
                 .setTitle("المصادقة الثنائية 2FA")
                 .setMessage("سيتم فتح إعدادات الأمان الرسمية في فيسبوك. أكمل الإعداد بنفسك داخل فيسبوك.")
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("فتح إعدادات 2FA", (dialog, which) ->
-                        web.loadUrl(TWO_FA_URL))
+                .setPositiveButton("فتح إعدادات 2FA",
+                        (dialog, which) -> web.loadUrl(TWO_FA_URL))
                 .show();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
-        if (web != null) {
-            web.saveState(outState);
-        }
+        if (web != null) web.saveState(outState);
         super.onSaveInstanceState(outState);
     }
 
@@ -417,9 +454,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) {
-            web.onResume();
-        }
+        if (web != null) web.onResume();
     }
 
     @Override
