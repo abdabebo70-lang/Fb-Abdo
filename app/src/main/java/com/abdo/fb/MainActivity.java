@@ -18,6 +18,7 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -33,6 +34,9 @@ public class MainActivity extends Activity {
 
     private static final String HOME_URL =
             "https://www.facebook.com/";
+
+    private static final String LOGIN_URL =
+            "https://www.facebook.com/login";
 
     private static final String TWO_FA_URL =
             "https://www.facebook.com/security/2fac/setup/intro";
@@ -55,7 +59,6 @@ public class MainActivity extends Activity {
     private boolean darkMode = true;
     private boolean cookiesEnabled = true;
 
-    // ألوان فخمة
     private final int BLUE = Color.rgb(24, 119, 242);
     private final int BAR_COLOR = Color.rgb(14, 24, 44);
     private final int TILE_COLOR = Color.rgb(28, 46, 82);
@@ -146,7 +149,6 @@ public class MainActivity extends Activity {
         clearButton.setOnClickListener(v -> confirmClearBrowsingData());
         cookiesButton.setOnClickListener(v -> copyCookies());
 
-        // العنوان الملون الكبير
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER);
@@ -175,7 +177,6 @@ public class MainActivity extends Activity {
 
         root.addView(header);
 
-        // ================= SUBTITLE =================
         subtitle = new TextView(this);
         subtitle.setText("متصفح فيسبوك الخاص بك");
         subtitle.setTextSize(14);
@@ -186,7 +187,6 @@ public class MainActivity extends Activity {
 
         root.addView(subtitle);
 
-        // ================= PROGRESS =================
         progress = new ProgressBar(
                 this, null,
                 android.R.attr.progressBarStyleHorizontal
@@ -199,7 +199,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(4)
         ));
 
-        // ================= WEBVIEW =================
         web = new WebView(this);
 
         WebSettings settings = web.getSettings();
@@ -213,6 +212,12 @@ public class MainActivity extends Activity {
         settings.setDisplayZoomControls(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
+
+        settings.setUserAgentString(
+                "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
+                "AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/120.0.0.0 Mobile Safari/537.36"
+        );
 
         web.setBackgroundColor(Color.WHITE);
 
@@ -282,7 +287,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
         ));
 
-        // ================= BOTTOM NAVIGATION =================
         navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setGravity(Gravity.CENTER);
@@ -310,7 +314,7 @@ public class MainActivity extends Activity {
         applyTheme();
     }
 
-    // ============ خلفيات فخمة ============
+    // ============ خلفيات ============
 
     private GradientDrawable createHeaderBackground() {
         GradientDrawable shape = new GradientDrawable(
@@ -322,7 +326,6 @@ public class MainActivity extends Activity {
                 }
         );
         shape.setCornerRadius(dp(0));
-        shape.setStroke(dp(0), Color.TRANSPARENT);
         return shape;
     }
 
@@ -351,8 +354,6 @@ public class MainActivity extends Activity {
         shape.setStroke(dp(1), TILE_BORDER);
         return shape;
     }
-
-    // ============ عناصر الواجهة ============
 
     private View makeHeaderTile(String emoji, String label) {
 
@@ -438,11 +439,72 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // زر ID: يبحث في الرابط ثم HTML
+    // دوال مساعدة
+    // ============================================================
+
+    private boolean isFacebookUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+
+        try {
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+
+            if (host == null) return false;
+
+            host = host.toLowerCase();
+
+            return host.equals("facebook.com")
+                    || host.endsWith(".facebook.com")
+                    || host.equals("fb.com")
+                    || host.endsWith(".fb.com");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isLoggedIn() {
+
+        try {
+            CookieManager manager = CookieManager.getInstance();
+            manager.flush();
+
+            String cookies = manager.getCookie("https://www.facebook.com");
+
+            if (cookies == null || cookies.isEmpty()) {
+                return false;
+            }
+
+            boolean hasCUser = cookies.contains("c_user=");
+            boolean hasXs = cookies.contains("xs=");
+
+            return hasCUser && hasXs;
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void copyToClipboard(String label, String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(
+                Context.CLIPBOARD_SERVICE
+        );
+        ClipData clip = ClipData.newPlainText(label, text);
+        clipboard.setPrimaryClip(clip);
+    }
+
+    // ============================================================
+    // زر ID
     // ============================================================
     private void copyFacebookId() {
 
         if (web == null) return;
+
+        if (!isLoggedIn()) {
+            Toast.makeText(this,
+                    "يرجى تسجيل الدخول إلى حسابك أولاً",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
 
         String currentUrl = web.getUrl();
 
@@ -529,7 +591,7 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // زر الكوكيز: يعمل فقط داخل صفحات فيسبوك
+    // زر الكوكيز
     // ============================================================
     private void copyCookies() {
 
@@ -540,6 +602,15 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // 1) التحقق من تسجيل الدخول أولاً
+        if (!isLoggedIn()) {
+            Toast.makeText(this,
+                    "يرجى تسجيل الدخول إلى حسابك أولاً",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        // 2) يجب أن نكون داخل صفحة فيسبوك
         String currentUrl = web.getUrl();
 
         if (!isFacebookUrl(currentUrl)) {
@@ -574,56 +645,48 @@ public class MainActivity extends Activity {
                 Toast.LENGTH_LONG).show();
     }
 
-    private boolean isFacebookUrl(String url) {
-        if (url == null || url.isEmpty()) return false;
-
-        try {
-            Uri uri = Uri.parse(url);
-            String host = uri.getHost();
-
-            if (host == null) return false;
-
-            host = host.toLowerCase();
-
-            return host.equals("facebook.com")
-                    || host.endsWith(".facebook.com")
-                    || host.equals("fb.com")
-                    || host.endsWith(".fb.com");
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private void copyToClipboard(String label, String text) {
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(
-                Context.CLIPBOARD_SERVICE
-        );
-        ClipData clip = ClipData.newPlainText(label, text);
-        clipboard.setPrimaryClip(clip);
-    }
-
     // ============================================================
-    // مسح بيانات التصفح
+    // مسح كل البيانات وتسجيل الخروج
     // ============================================================
     private void confirmClearBrowsingData() {
 
         new AlertDialog.Builder(this)
-                .setTitle("مسح بيانات التصفح")
-                .setMessage("سيتم مسح ذاكرة التخزين المؤقت وسجل الرجوع فقط. لن يتم حذف الكوكيز أو تسجيل الدخول.")
+                .setTitle("مسح البيانات والخروج")
+                .setMessage("سيتم مسح الكوكيز وبيانات التصفح بالكامل وتسجيل خروجك من فيسبوك، ثم سيتم توجيهك لصفحة تسجيل الدخول. هل أنت متأكد؟")
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("مسح", (dialog, which) -> {
-
-                    if (web != null) {
-                        web.clearCache(true);
-                        web.clearHistory();
-                        web.clearFormData();
-                    }
-
-                    Toast.makeText(this,
-                            "تم مسح بيانات التصفح مع الاحتفاظ بتسجيل الدخول",
-                            Toast.LENGTH_LONG).show();
+                .setPositiveButton("مسح وخروج", (dialog, which) -> {
+                    clearAllAndLogout();
                 })
                 .show();
+    }
+
+    private void clearAllAndLogout() {
+
+        try {
+            CookieManager cookieManager = CookieManager.getInstance();
+            cookieManager.removeAllCookies(null);
+            cookieManager.flush();
+
+            if (web != null) {
+                web.clearCache(true);
+                web.clearHistory();
+                web.clearFormData();
+                web.clearSslPreferences();
+                WebStorage.getInstance().deleteAllData();
+
+                web.loadUrl("about:blank");
+                web.loadUrl(LOGIN_URL);
+            }
+
+            Toast.makeText(this,
+                    "تم مسح جميع البيانات وتسجيل الخروج",
+                    Toast.LENGTH_LONG).show();
+
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    "حدث خطأ أثناء المسح",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     // ============================================================
@@ -657,7 +720,7 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // 2FA: يفتح فقط إذا كنا داخل صفحة فيسبوك
+    // 2FA
     // ============================================================
     private void openTwoFactorSettings() {
 
@@ -665,6 +728,13 @@ public class MainActivity extends Activity {
             Toast.makeText(this,
                     "المتصفح غير جاهز",
                     Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (!isLoggedIn()) {
+            Toast.makeText(this,
+                    "يرجى تسجيل الدخول إلى حسابك أولاً",
+                    Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -679,10 +749,22 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
                 .setTitle("المصادقة الثنائية 2FA")
-                .setMessage("سيتم فتح إعدادات الأمان الرسمية في فيسبوك. أكمل الإعداد بنفسك داخل فيسبوك.")
+                .setMessage("سيتم فتح إعدادات 2FA في المتصفح الخارجي. أكمل الإعداد هناك ثم ارجع للتطبيق.")
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("فتح إعدادات 2FA",
-                        (dialog, which) -> web.loadUrl(TWO_FA_URL))
+                .setPositiveButton("فتح المتصفح",
+                        (dialog, which) -> {
+                            try {
+                                Intent intent = new Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(TWO_FA_URL)
+                                );
+                                startActivity(intent);
+                            } catch (Exception e) {
+                                Toast.makeText(this,
+                                        "تعذر فتح المتصفح",
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        })
                 .show();
     }
 
