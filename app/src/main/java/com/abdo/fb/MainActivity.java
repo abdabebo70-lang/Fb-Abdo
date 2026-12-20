@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
         rightControls.addView(cookiesButton, headerTileParams());
 
         clearButton.setOnClickListener(v -> confirmClearBrowsingData());
-        cookiesButton.setOnClickListener(v -> showCookiesDialog());
+        cookiesButton.setOnClickListener(v -> copyCookies());
 
         header.addView(leftControls, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(53)
@@ -411,7 +411,9 @@ public class MainActivity extends Activity {
         return params;
     }
 
-    // FACEBOOK ID COPY
+    // ============================================================
+    // FACEBOOK ID COPY (محسّن: الرابط ثم HTML الصفحة)
+    // ============================================================
     private void copyFacebookId() {
 
         if (web == null) return;
@@ -425,57 +427,138 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String facebookId = null;
-
-        try {
-            Uri uri = Uri.parse(currentUrl);
-
-            String queryId = uri.getQueryParameter("id");
-
-            if (queryId != null && queryId.matches("[0-9]+")) {
-                facebookId = queryId;
-            }
-
-            if (facebookId == null) {
-                String path = uri.getPath();
-
-                if (path != null) {
-                    Matcher matcher = Pattern.compile(
-                            "^/([0-9]+)/?$"
-                    ).matcher(path);
-
-                    if (matcher.find()) {
-                        facebookId = matcher.group(1);
-                    }
-                }
-            }
-
-        } catch (Exception ignored) {
-        }
+        // 1) محاولة القراءة من الرابط
+        String facebookId = extractIdFromUrl(currentUrl);
 
         if (facebookId != null) {
-
-            ClipboardManager clipboard =
-                    (ClipboardManager) getSystemService(
-                            Context.CLIPBOARD_SERVICE
-                    );
-
-            ClipData clip = ClipData.newPlainText(
-                    "Facebook ID", facebookId
-            );
-
-            clipboard.setPrimaryClip(clip);
-
+            copyToClipboard("Facebook ID", facebookId);
             Toast.makeText(this,
                     "تم نسخ Facebook ID: " + facebookId,
                     Toast.LENGTH_LONG).show();
-
-        } else {
-
-            Toast.makeText(this,
-                    "لم يتم العثور على ID رقمي في الرابط الحالي",
-                    Toast.LENGTH_LONG).show();
+            return;
         }
+
+        // 2) البحث داخل HTML الصفحة عبر JavaScript
+        web.evaluateJavascript(
+                "(function(){" +
+                "  var html = document.documentElement.innerHTML;" +
+                "  var patterns = [" +
+                "    /\"userID\"\\s*:\\s*\"(\\d+)\"/," +
+                "    /\"profile_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "    /\"uid\"\\s*:\\s*\"(\\d+)\"/," +
+                "    /facebook\\.com\\/profile\\.php\\?id=(\\d+)/," +
+                "    /\"actor_id\"\\s*:\\s*\"(\\d+)\"/," +
+                "    /\"entity_id\"\\s*:\\s*\"(\\d+)\"/" +
+                "  ];" +
+                "  for (var i=0;i<patterns.length;i++){" +
+                "    var m = html.match(patterns[i]);" +
+                "    if (m && m[1]) return m[1];" +
+                "  }" +
+                "  return '';" +
+                "})()",
+                value -> {
+
+                    if (value == null) {
+                        Toast.makeText(this,
+                                "لم يتم العثور على ID رقمي",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    // إزالة علامات التنصيص
+                    String id = value.replace("\"", "").trim();
+
+                    if (id.matches("[0-9]+")) {
+                        copyToClipboard("Facebook ID", id);
+                        Toast.makeText(this,
+                                "تم نسخ Facebook ID: " + id,
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this,
+                                "لم يتم العثور على ID رقمي في الصفحة الحالية",
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+        );
+    }
+
+    // استخراج ID من الرابط
+    private String extractIdFromUrl(String url) {
+        try {
+            Uri uri = Uri.parse(url);
+
+            String queryId = uri.getQueryParameter("id");
+            if (queryId != null && queryId.matches("[0-9]+")) {
+                return queryId;
+            }
+
+            String path = uri.getPath();
+            if (path != null) {
+                Matcher matcher = Pattern.compile(
+                        "^/([0-9]+)(/.*)?$"
+                ).matcher(path);
+                if (matcher.find()) {
+                    return matcher.group(1);
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    // ============================================================
+    // نسخ كوكيز الصفحة الحالية
+    // ============================================================
+    private void copyCookies() {
+
+        if (web == null) {
+            Toast.makeText(this,
+                    "المتصفح غير جاهز",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        CookieManager manager = CookieManager.getInstance();
+
+        // تأكد من حفظ الكوكيز قبل القراءة
+        manager.flush();
+
+        String url = web.getUrl();
+
+        if (url == null || url.isEmpty()) {
+            url = "https://www.facebook.com";
+        }
+
+        String cookies = manager.getCookie(url);
+
+        if (cookies == null || cookies.isEmpty()) {
+            // محاولة القراءة من الدومين الرئيسي
+            cookies = manager.getCookie("https://www.facebook.com");
+        }
+
+        if (cookies == null || cookies.isEmpty()) {
+            Toast.makeText(this,
+                    "لا توجد كوكيز. سجّل الدخول أولاً ثم أعد المحاولة",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        copyToClipboard("Facebook Cookies", cookies);
+
+        int count = cookies.split(";").length;
+
+        Toast.makeText(this,
+                "تم نسخ كوكيز الصفحة (" + count + " كوكيز)",
+                Toast.LENGTH_LONG).show();
+    }
+
+    // دالة مساعدة للنسخ
+    private void copyToClipboard(String label, String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(
+                Context.CLIPBOARD_SERVICE
+        );
+        ClipData clip = ClipData.newPlainText(label, text);
+        clipboard.setPrimaryClip(clip);
     }
 
     // CLEAR BROWSING DATA
@@ -497,45 +580,6 @@ public class MainActivity extends Activity {
                             "تم مسح بيانات التصفح مع الاحتفاظ بتسجيل الدخول",
                             Toast.LENGTH_LONG).show();
                 })
-                .show();
-    }
-
-    // COOKIES
-    private void showCookiesDialog() {
-
-        String message = cookiesEnabled
-                ? "الكوكيز مفعّلة. تعطيلها قد يؤثر على تسجيل الدخول."
-                : "الكوكيز معطّلة. تفعيلها يساعد على الاحتفاظ بتسجيل الدخول.";
-
-        new AlertDialog.Builder(this)
-                .setTitle("التحكم في الكوكيز 🍪")
-                .setMessage(message)
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton(
-                        cookiesEnabled ? "تعطيل الكوكيز" : "تفعيل الكوكيز",
-                        (dialog, which) -> {
-
-                            cookiesEnabled = !cookiesEnabled;
-
-                            prefs.edit()
-                                    .putBoolean("cookies", cookiesEnabled)
-                                    .apply();
-
-                            CookieManager manager = CookieManager.getInstance();
-                            manager.setAcceptCookie(cookiesEnabled);
-
-                            if (web != null) {
-                                manager.setAcceptThirdPartyCookies(
-                                        web, cookiesEnabled
-                                );
-                            }
-
-                            Toast.makeText(this,
-                                    cookiesEnabled
-                                            ? "تم تفعيل الكوكيز"
-                                            : "تم تعطيل قبول الكوكيز الجديدة",
-                                    Toast.LENGTH_LONG).show();
-                        })
                 .show();
     }
 
