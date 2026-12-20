@@ -5,7 +5,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="FB ABDO"
+        android:label="ABDO OTP"
+        android:icon="@drawable/fb_abdo_icon"
+        android:roundIcon="@drawable/fb_abdo_icon"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
