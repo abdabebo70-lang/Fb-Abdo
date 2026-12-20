@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
@@ -36,21 +37,18 @@ public class MainActivity extends Activity {
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(
-                nullSafeWebView(), true
-        );
 
         createInterface();
 
+        cookies.setAcceptThirdPartyCookies(web, true);
+
         if (savedInstanceState != null) {
-            web.restoreState(savedInstanceState);
+            if (web.restoreState(savedInstanceState) == null) {
+                web.loadUrl("https://www.facebook.com/");
+            }
         } else {
             web.loadUrl("https://www.facebook.com/");
         }
-    }
-
-    private WebView nullSafeWebView() {
-        return new WebView(this);
     }
 
     private void createInterface() {
@@ -95,4 +93,223 @@ public class MainActivity extends Activity {
         TextView subtitle = new TextView(this);
         subtitle.setText("متصفح فيسبوك الخاص بك");
         subtitle.setTextSize(14);
-        subtitle.setTextColor(Color.DKGRAY
+        subtitle.setTextColor(Color.DKGRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(dp(8), dp(10), dp(8), dp(10));
+
+        root.addView(subtitle);
+
+        // Progress
+        progress = new ProgressBar(
+                this, null,
+                android.R.attr.progressBarStyleHorizontal
+        );
+
+        progress.setMax(100);
+        progress.setProgress(0);
+
+        root.addView(progress, new LinearLayout.LayoutParams(
+                -1, dp(3)
+        ));
+
+        // Navigation buttons
+        LinearLayout navigation = new LinearLayout(this);
+        navigation.setOrientation(LinearLayout.HORIZONTAL);
+        navigation.setGravity(Gravity.CENTER);
+        navigation.setPadding(dp(5), dp(6), dp(5), dp(6));
+        navigation.setBackgroundColor(Color.rgb(245, 247, 250));
+
+        Button back = new Button(this);
+        back.setText("رجوع");
+        back.setAllCaps(false);
+
+        Button home = new Button(this);
+        home.setText("الرئيسية");
+        home.setAllCaps(false);
+
+        Button refresh = new Button(this);
+        refresh.setText("تحديث");
+        refresh.setAllCaps(false);
+
+        Button help = new Button(this);
+        help.setText("2FA");
+        help.setAllCaps(false);
+
+        navigation.addView(back, new LinearLayout.LayoutParams(
+                0, dp(45), 1
+        ));
+
+        navigation.addView(home, new LinearLayout.LayoutParams(
+                0, dp(45), 1
+        ));
+
+        navigation.addView(refresh, new LinearLayout.LayoutParams(
+                0, dp(45), 1
+        ));
+
+        navigation.addView(help, new LinearLayout.LayoutParams(
+                0, dp(45), 1
+        ));
+
+        root.addView(navigation);
+
+        // WebView
+        web = new WebView(this);
+
+        WebSettings settings = web.getSettings();
+
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setLoadWithOverviewMode(true);
+        settings.setUseWideViewPort(true);
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+
+        web.setBackgroundColor(Color.WHITE);
+
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance()
+                .setAcceptThirdPartyCookies(web, true);
+
+        web.setWebViewClient(new WebViewClient() {
+
+            @Override
+            public boolean shouldOverrideUrlLoading(
+                    WebView view, String url) {
+                return false;
+            }
+
+            @Override
+            public void onPageFinished(
+                    WebView view, String url) {
+
+                super.onPageFinished(view, url);
+
+                CookieManager.getInstance().flush();
+
+                progress.setVisibility(View.GONE);
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+
+            @Override
+            public void onProgressChanged(
+                    WebView view, int newProgress) {
+
+                progress.setProgress(newProgress);
+
+                progress.setVisibility(
+                        newProgress < 100
+                                ? View.VISIBLE
+                                : View.GONE
+                );
+            }
+        });
+
+        root.addView(web, new LinearLayout.LayoutParams(
+                -1, 0, 1
+        ));
+
+        // Button actions
+        back.setOnClickListener(v -> {
+
+            if (web.canGoBack()) {
+                web.goBack();
+            } else {
+                Toast.makeText(
+                        this,
+                        "لا توجد صفحة سابقة",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+
+        home.setOnClickListener(v -> {
+            web.loadUrl("https://www.facebook.com/");
+        });
+
+        refresh.setOnClickListener(v -> {
+            web.reload();
+        });
+
+        help.setOnClickListener(v -> {
+
+            new AlertDialog.Builder(this)
+                    .setTitle("المصادقة الثنائية 2FA")
+                    .setMessage(
+                            "يمكنك استخدام هذه المساعدة " +
+                            "لإعداد المصادقة الثنائية لحسابك.\n\n" +
+                            "افتح إعدادات الأمان في فيسبوك، " +
+                            "واتبع خطوات إعداد المصادقة الثنائية.\n\n" +
+                            "أدخل رموز التحقق بنفسك داخل " +
+                            "صفحة فيسبوك الرسمية."
+                    )
+                    .setPositiveButton("حسناً", null)
+                    .show();
+        });
+
+        setContentView(root);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+
+        if (web != null) {
+            web.saveState(outState);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+
+        if (web != null) {
+            CookieManager.getInstance().flush();
+            web.onPause();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (web != null) {
+            web.onResume();
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+
+        if (web != null && web.canGoBack()) {
+            web.goBack();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("FB ABDO")
+                    .setMessage("هل تريد الخروج من التطبيق؟")
+                    .setPositiveButton("خروج", (dialog, which) -> {
+                        finish();
+                    })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+
+        if (web != null) {
+            web.stopLoading();
+            web.destroy();
+            web = null;
+        }
+
+        super.onDestroy();
+    }
+}
