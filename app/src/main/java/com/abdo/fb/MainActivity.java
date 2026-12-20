@@ -38,7 +38,6 @@ public class MainActivity extends Activity {
     private static final String LOGIN_URL =
             "https://www.facebook.com/login";
 
-    // صفحة الأمان العامة (تفتح داخل WebView بدون صفحة الخطأ)
     private static final String SECURITY_URL =
             "https://www.facebook.com/settings?tab=security";
 
@@ -233,9 +232,21 @@ public class MainActivity extends Activity {
 
                 if (url == null) return false;
 
+                // 1) اعتراض الروابط غير القياسية (fbapp://, intent://, market:// ...)
+                if (!url.startsWith("http://") && !url.startsWith("https://")) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        startActivity(intent);
+                    } catch (Exception ignored) {
+                        // تجاهل بصمت إذا لم يوجد تطبيق مناسب
+                    }
+                    return true;
+                }
+
                 Uri uri = Uri.parse(url);
                 String host = uri.getHost();
 
+                // 2) الروابط العادية داخل فيسبوك تبقى في WebView
                 if (host != null &&
                         (host.equalsIgnoreCase("facebook.com") ||
                          host.endsWith(".facebook.com") ||
@@ -244,9 +255,9 @@ public class MainActivity extends Activity {
                     return false;
                 }
 
+                // 3) الروابط الخارجية http/https تفتح في المتصفح
                 if ("http".equalsIgnoreCase(uri.getScheme()) ||
                         "https".equalsIgnoreCase(uri.getScheme())) {
-
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, uri));
                         return true;
@@ -746,7 +757,6 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // فتح صفحة إعدادات الأمان داخل الـ WebView للحساب الحالي
         web.loadUrl(SECURITY_URL);
 
         Toast.makeText(this,
