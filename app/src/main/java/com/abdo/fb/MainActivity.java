@@ -38,9 +38,9 @@ public class MainActivity extends Activity {
     private static final String LOGIN_URL =
             "https://www.facebook.com/login";
 
-    // رابط مباشر لصفحة المصادقة الثنائية 2FA
+    // صفحة إعدادات الأمان العامة (تفتح داخل WebView بدون صفحة الخطأ)
     private static final String SECURITY_URL =
-            "https://www.facebook.com/security/2fac/settings";
+            "https://www.facebook.com/settings?tab=security";
 
     private static final String BOT_URL =
             "https://t.me/Opop4371_bot";
@@ -150,6 +150,7 @@ public class MainActivity extends Activity {
         clearButton.setOnClickListener(v -> confirmClearBrowsingData());
         cookiesButton.setOnClickListener(v -> copyCookies());
 
+        // العنوان الملون: Fb Abdo
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER);
@@ -158,11 +159,10 @@ public class MainActivity extends Activity {
         addTitleLetter(title, "F", Color.rgb(255, 95, 115));
         addTitleLetter(title, "b", Color.rgb(255, 190, 75));
         addTitleLetter(title, " ", Color.WHITE);
-        addTitleLetter(title, "F", Color.rgb(75, 190, 255));
-        addTitleLetter(title, "a", Color.rgb(100, 225, 155));
-        addTitleLetter(title, "r", Color.rgb(190, 145, 255));
-        addTitleLetter(title, "e", Color.rgb(255, 130, 190));
-        addTitleLetter(title, "s", Color.rgb(120, 220, 255));
+        addTitleLetter(title, "A", Color.rgb(75, 190, 255));
+        addTitleLetter(title, "b", Color.rgb(100, 225, 155));
+        addTitleLetter(title, "d", Color.rgb(190, 145, 255));
+        addTitleLetter(title, "o", Color.rgb(255, 130, 190));
 
         header.addView(leftControls, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(60)
@@ -772,7 +772,7 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // 2FA: يفتح صفحة المصادقة الثنائية مباشرة داخل WebView
+    // 2FA: يفتح صفحة إعدادات الأمان داخل WebView
     // ============================================================
     private void openTwoFactorSettings() {
 
@@ -799,10 +799,11 @@ public class MainActivity extends Activity {
             return;
         }
 
+        // فتح صفحة إعدادات الأمان العامة
         web.loadUrl(SECURITY_URL);
 
         Toast.makeText(this,
-                "جاري فتح صفحة المصادقة الثنائية...",
+                "جاري فتح إعدادات الأمان... اختر المصادقة الثنائية",
                 Toast.LENGTH_LONG).show();
     }
 
