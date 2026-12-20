@@ -5,13 +5,13 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.content.Context;
 import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,39 +39,27 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ProgressBar progress;
-
     private LinearLayout root;
     private LinearLayout header;
     private LinearLayout navigation;
-    private LinearLayout leftControls;
-    private LinearLayout rightControls;
-
     private TextView subtitle;
-    private TextView title;
 
-    private boolean darkMode = false;
+    private boolean darkMode = true;
     private boolean cookiesEnabled = true;
 
     private final int BLUE = Color.rgb(24, 119, 242);
 
-    // ألوان التصميم
-    private final int BAR_DARK =
-            Color.rgb(13, 27, 54);
+    private final int BAR_COLOR =
+            Color.rgb(25, 42, 68);
 
-    private final int BAR_LIGHT =
-            Color.rgb(25, 51, 88);
-
-    private final int TILE_DARK =
-            Color.rgb(25, 43, 70);
-
-    private final int TILE_LIGHT =
-            Color.rgb(37, 59, 91);
+    private final int TILE_COLOR =
+            Color.rgb(31, 51, 79);
 
     private final int LIGHT_BACKGROUND =
             Color.rgb(245, 247, 250);
 
     private final int DARK_PANEL =
-            Color.rgb(20, 29, 44);
+            Color.rgb(22, 32, 48);
 
     private SharedPreferences prefs;
 
@@ -84,31 +72,28 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        prefs = getSharedPreferences(
-                "FbAbdo", MODE_PRIVATE
-        );
+        prefs = getSharedPreferences("FbAbdo", MODE_PRIVATE);
 
-        darkMode = prefs.getBoolean("dark", false);
+        // الوضع الداكن افتراضياً
+        darkMode = prefs.getBoolean("dark_mode_v2", true);
+
         cookiesEnabled = prefs.getBoolean("cookies", true);
 
         CookieManager.getInstance()
                 .setAcceptCookie(cookiesEnabled);
 
+        getWindow().setStatusBarColor(BAR_COLOR);
+
         createInterface();
 
         CookieManager.getInstance()
-                .setAcceptThirdPartyCookies(
-                        web, cookiesEnabled
-                );
+                .setAcceptThirdPartyCookies(web, cookiesEnabled);
 
         if (savedInstanceState != null) {
-
             if (web.restoreState(savedInstanceState) == null) {
                 web.loadUrl(HOME_URL);
             }
-
         } else {
-
             web.loadUrl(HOME_URL);
         }
     }
@@ -118,166 +103,89 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        root.setLayoutParams(
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                )
-        );
+        root.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
 
         // =========================
-        // TOP SPACING
-        // =========================
-
-        View topSpace = new View(this);
-
-        root.addView(
-                topSpace,
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(7)
-                )
-        );
-
-        // =========================
-        // HEADER
+        // TOP HEADER
         // =========================
 
         header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        header.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-
-        header.setGravity(
-                Gravity.CENTER_VERTICAL
-        );
-
+        // إنزال الشريط العلوي قليلاً
         header.setPadding(
-                dp(5), dp(4), dp(5), dp(4)
+                dp(5), dp(15), dp(5), dp(5)
         );
 
         header.setLayoutDirection(
                 View.LAYOUT_DIRECTION_LTR
         );
 
-        header.setBackground(createBarBackground());
+        header.setBackgroundColor(BAR_COLOR);
 
-        // LEFT CONTROLS
-
-        leftControls = new LinearLayout(this);
-
-        leftControls.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-
+        LinearLayout leftControls = new LinearLayout(this);
+        leftControls.setOrientation(LinearLayout.HORIZONTAL);
         leftControls.setGravity(Gravity.CENTER);
-
         leftControls.setLayoutDirection(
                 View.LAYOUT_DIRECTION_LTR
         );
 
-        View darkButton =
-                makeHeaderTile(
-                        "🌙",
-                        "داكن",
-                        Color.rgb(100, 190, 255)
-                );
+        LinearLayout rightControls = new LinearLayout(this);
+        rightControls.setOrientation(LinearLayout.HORIZONTAL);
+        rightControls.setGravity(Gravity.CENTER);
+        rightControls.setLayoutDirection(
+                View.LAYOUT_DIRECTION_LTR
+        );
 
-        View botButton =
-                makeHeaderTile(
-                        "🤖",
-                        "Bot",
-                        Color.rgb(75, 220, 175)
-                );
+        // زر ID بدلاً من زر الوضع الداكن
+
+        View idButton = makeHeaderTile("🆔", "ID");
+
+        View botButton = makeHeaderTile("🤖", "Bot");
 
         leftControls.addView(
-                darkButton, headerTileParams()
+                idButton, headerTileParams()
         );
 
         leftControls.addView(
                 botButton, headerTileParams()
         );
 
-        darkButton.setOnClickListener(
-                v -> toggleDarkMode()
+        idButton.setOnClickListener(
+                v -> copyFacebookID()
         );
 
         botButton.setOnClickListener(
                 v -> openBot()
         );
 
-        // CENTER TITLE
+        // الاسم الملون في المنتصف
 
-        title = new TextView(this);
+        LinearLayout title = new LinearLayout(this);
 
-        SpannableString coloredTitle =
-                new SpannableString("Fb Abdo");
-
-        int[] titleColors = {
-                Color.rgb(255, 105, 125),
-                Color.rgb(255, 190, 90),
-                Color.rgb(255, 255, 255),
-                Color.rgb(80, 190, 255),
-                Color.rgb(95, 225, 170),
-                Color.rgb(190, 145, 255),
-                Color.rgb(255, 130, 195)
-        };
-
-        for (int i = 0; i < coloredTitle.length(); i++) {
-
-            int color = titleColors[i];
-
-            coloredTitle.setSpan(
-                    new ForegroundColorSpan(color),
-                    i,
-                    i + 1,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            );
-        }
-
-        title.setText(coloredTitle);
-
-        title.setTextSize(23);
-
-        title.setTypeface(
-                Typeface.create(
-                        "sans-serif",
-                        Typeface.BOLD
-                )
-        );
-
+        title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER);
-
-        title.setSingleLine(true);
-
-        // RIGHT CONTROLS
-
-        rightControls = new LinearLayout(this);
-
-        rightControls.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-
-        rightControls.setGravity(Gravity.CENTER);
-
-        rightControls.setLayoutDirection(
+        title.setLayoutDirection(
                 View.LAYOUT_DIRECTION_LTR
         );
 
+        addTitleLetter(title, "F", Color.rgb(255, 105, 120));
+        addTitleLetter(title, "b", Color.rgb(255, 190, 75));
+        addTitleLetter(title, " ", Color.WHITE);
+        addTitleLetter(title, "A", Color.rgb(75, 205, 255));
+        addTitleLetter(title, "b", Color.rgb(115, 230, 150));
+        addTitleLetter(title, "d", Color.rgb(205, 145, 255));
+        addTitleLetter(title, "o", Color.rgb(255, 135, 195));
+
         View clearButton =
-                makeHeaderTile(
-                        "🗑️",
-                        "السلة",
-                        Color.rgb(255, 105, 145)
-                );
+                makeHeaderTile("🗑️", "السلة");
 
         View cookiesButton =
-                makeHeaderTile(
-                        "🍪",
-                        "الكوكيز",
-                        Color.rgb(255, 190, 90)
-                );
+                makeHeaderTile("🍪", "الكوكيز");
 
         rightControls.addView(
                 clearButton, headerTileParams()
@@ -295,44 +203,24 @@ public class MainActivity extends Activity {
                 v -> showCookiesDialog()
         );
 
-        // HEADER LAYOUT
-
-        header.addView(
-                leftControls,
+        header.addView(leftControls,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(57)
-                )
-        );
+                        dp(53)
+                ));
 
-        header.addView(
-                title,
+        header.addView(title,
                 new LinearLayout.LayoutParams(
-                        0,
-                        dp(57),
-                        1
-                )
-        );
+                        0, dp(53), 1
+                ));
 
-        header.addView(
-                rightControls,
+        header.addView(rightControls,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(57)
-                )
-        );
+                        dp(53)
+                ));
 
-        LinearLayout.LayoutParams headerParams =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(65)
-                );
-
-        headerParams.setMargins(
-                dp(7), 0, dp(7), dp(5)
-        );
-
-        root.addView(header, headerParams);
+        root.addView(header);
 
         // =========================
         // SUBTITLE
@@ -340,16 +228,12 @@ public class MainActivity extends Activity {
 
         subtitle = new TextView(this);
 
-        subtitle.setText(
-                "متصفح فيسبوك الخاص بك"
-        );
-
+        subtitle.setText("متصفح فيسبوك الخاص بك");
         subtitle.setTextSize(13);
-
         subtitle.setGravity(Gravity.CENTER);
 
         subtitle.setPadding(
-                dp(8), dp(9), dp(8), dp(9)
+                dp(8), dp(8), dp(8), dp(8)
         );
 
         root.addView(subtitle);
@@ -367,18 +251,14 @@ public class MainActivity extends Activity {
         progress.setMax(100);
 
         progress.setProgressTintList(
-                android.content.res.ColorStateList.valueOf(
-                        BLUE
-                )
+                android.content.res.ColorStateList.valueOf(BLUE)
         );
 
-        root.addView(
-                progress,
+        root.addView(progress,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         dp(3)
-                )
-        );
+                ));
 
         // =========================
         // WEBVIEW
@@ -407,9 +287,7 @@ public class MainActivity extends Activity {
         CookieManager cookieManager =
                 CookieManager.getInstance();
 
-        cookieManager.setAcceptCookie(
-                cookiesEnabled
-        );
+        cookieManager.setAcceptCookie(cookiesEnabled);
 
         cookieManager.setAcceptThirdPartyCookies(
                 web, cookiesEnabled
@@ -419,8 +297,7 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(
-                    WebView view,
-                    String url) {
+                    WebView view, String url) {
 
                 if (url == null) return false;
 
@@ -441,18 +318,15 @@ public class MainActivity extends Activity {
                         "https".equalsIgnoreCase(uri.getScheme())) {
 
                     try {
-
                         startActivity(
                                 new Intent(
-                                        Intent.ACTION_VIEW,
-                                        uri
+                                        Intent.ACTION_VIEW, uri
                                 )
                         );
 
                         return true;
 
                     } catch (Exception ignored) {
-
                         return false;
                     }
                 }
@@ -486,8 +360,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onProgressChanged(
-                    WebView view,
-                    int newProgress) {
+                    WebView view, int newProgress) {
 
                 progress.setProgress(newProgress);
 
@@ -499,14 +372,11 @@ public class MainActivity extends Activity {
             }
         });
 
-        root.addView(
-                web,
+        root.addView(web,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        0,
-                        1
-                )
-        );
+                        0, 1
+                ));
 
         // =========================
         // BOTTOM NAVIGATION
@@ -521,12 +391,10 @@ public class MainActivity extends Activity {
         navigation.setGravity(Gravity.CENTER);
 
         navigation.setPadding(
-                dp(5), dp(7), dp(5), dp(7)
+                dp(5), dp(6), dp(5), dp(6)
         );
 
-        navigation.setBackground(
-                createBarBackground()
-        );
+        navigation.setBackgroundColor(BAR_COLOR);
 
         Button back = makeButton("‹  رجوع");
         Button home = makeButton("⌂  الرئيسية");
@@ -541,11 +409,8 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> {
 
             if (web != null && web.canGoBack()) {
-
                 web.goBack();
-
             } else {
-
                 Toast.makeText(
                         this,
                         "لا توجد صفحة سابقة",
@@ -574,13 +439,170 @@ public class MainActivity extends Activity {
     }
 
     // =========================
-    // HEADER TILE
+    // COLORED TITLE
+    // =========================
+
+    private void addTitleLetter(
+            LinearLayout title,
+            String letter,
+            int color) {
+
+        TextView part = new TextView(this);
+
+        part.setText(letter);
+        part.setTextColor(color);
+        part.setTextSize(22);
+
+        part.setTypeface(
+                Typeface.DEFAULT,
+                Typeface.BOLD
+        );
+
+        part.setGravity(Gravity.CENTER);
+
+        title.addView(part,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        dp(53)
+                ));
+    }
+
+    // =========================
+    // FACEBOOK ID COPY
+    // =========================
+
+    private void copyFacebookID() {
+
+        if (web == null) return;
+
+        String currentUrl = web.getUrl();
+
+        // محاولة استخراج ID من الرابط مباشرة
+
+        String directID = extractIDFromUrl(currentUrl);
+
+        if (directID != null) {
+            copyIDToClipboard(directID);
+            return;
+        }
+
+        // محاولة استخراج ID من بيانات صفحة فيسبوك
+
+        String javascript =
+                "(function() {" +
+                "try {" +
+
+                "var metas = document.querySelectorAll('meta');" +
+
+                "for (var i = 0; i < metas.length; i++) {" +
+                "var c = metas[i].content || '';" +
+                "var m = c.match(/(?:fb:\\/\\/profile\\/)(\\d+)/);" +
+                "if (m) return m[1];" +
+                "}" +
+
+                "var html = document.documentElement.innerHTML;" +
+
+                "var patterns = [" +
+                "/(?:userID|profile_id|entity_id|page_id)[\\\"']?\\\\s*[:=]\\\\s*[\\\"']?(\\\\d{5,})/i," +
+                "/fb:\\/\\/profile\\/(\\d+)/" +
+                "];" +
+
+                "for (var j = 0; j < patterns.length; j++) {" +
+                "var match = html.match(patterns[j]);" +
+                "if (match) return match[1];" +
+                "}" +
+
+                "return '';" +
+
+                "} catch(e) { return ''; }" +
+                "})()";
+
+        web.evaluateJavascript(javascript, value -> {
+
+            String id = value;
+
+            if (id != null) {
+
+                id = id.trim();
+
+                if (id.startsWith("\"") &&
+                        id.endsWith("\"") &&
+                        id.length() >= 2) {
+
+                    id = id.substring(1, id.length() - 1);
+                }
+
+                id = id.replace("\\\"", "\"");
+
+                if (id.matches("\\d{5,}")) {
+                    copyIDToClipboard(id);
+                    return;
+                }
+            }
+
+            Toast.makeText(
+                    this,
+                    "لم يتم العثور على ID. افتح صفحة الملف الشخصي أولاً.",
+                    Toast.LENGTH_LONG
+            ).show();
+        });
+    }
+
+    private String extractIDFromUrl(String url) {
+
+        if (url == null) return null;
+
+        try {
+
+            Uri uri = Uri.parse(url);
+
+            String id = uri.getQueryParameter("id");
+
+            if (id != null && id.matches("\\d{5,}")) {
+                return id;
+            }
+
+            for (String segment : uri.getPathSegments()) {
+
+                if (segment.matches("\\d{5,}")) {
+                    return segment;
+                }
+            }
+
+        } catch (Exception ignored) {
+        }
+
+        return null;
+    }
+
+    private void copyIDToClipboard(String id) {
+
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(
+                        Context.CLIPBOARD_SERVICE
+                );
+
+        ClipData clip = ClipData.newPlainText(
+                "Facebook ID",
+                id
+        );
+
+        clipboard.setPrimaryClip(clip);
+
+        Toast.makeText(
+                this,
+                "تم نسخ Facebook ID: " + id,
+                Toast.LENGTH_LONG
+        ).show();
+    }
+
+    // =========================
+    // HEADER BUTTONS
     // =========================
 
     private View makeHeaderTile(
             String emoji,
-            String label,
-            int accentColor) {
+            String label) {
 
         LinearLayout tile = new LinearLayout(this);
 
@@ -591,131 +613,105 @@ public class MainActivity extends Activity {
         tile.setGravity(Gravity.CENTER);
 
         tile.setPadding(
-                dp(2), dp(3), dp(2), dp(3)
+                dp(2), dp(2), dp(2), dp(2)
         );
 
         tile.setBackground(
-                createHeaderTileBackground(accentColor)
+                createTileBackground()
         );
 
         tile.setClickable(true);
         tile.setFocusable(true);
 
+        tile.setContentDescription(label);
+
         TextView icon = new TextView(this);
 
         icon.setText(emoji);
-        icon.setTextSize(21);
+        icon.setTextSize(18);
         icon.setGravity(Gravity.CENTER);
 
         TextView caption = new TextView(this);
 
         caption.setText(label);
-        caption.setTextColor(accentColor);
-        caption.setTextSize(10);
-
+        caption.setTextColor(Color.WHITE);
+        caption.setTextSize(11);
         caption.setTypeface(
-                Typeface.DEFAULT_BOLD
+                Typeface.DEFAULT,
+                Typeface.BOLD
         );
 
         caption.setGravity(Gravity.CENTER);
         caption.setSingleLine(true);
 
-        tile.addView(
-                icon,
+        tile.addView(icon,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(32)
-                )
-        );
+                        dp(27)
+                ));
 
-        tile.addView(
-                caption,
+        tile.addView(caption,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(17)
-                )
-        );
+                        dp(15)
+                ));
 
         return tile;
-    }
-
-    private GradientDrawable createHeaderTileBackground(
-            int accentColor) {
-
-        GradientDrawable shape = new GradientDrawable();
-
-        shape.setColor(
-                darkMode
-                        ? TILE_DARK
-                        : TILE_LIGHT
-        );
-
-        shape.setCornerRadius(dp(15));
-
-        shape.setStroke(
-                dp(1),
-                accentColor
-        );
-
-        return shape;
     }
 
     private LinearLayout.LayoutParams headerTileParams() {
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
-                        dp(49),
-                        dp(53)
+                        dp(43),
+                        dp(47)
                 );
 
         params.setMargins(
-                dp(3), 0, dp(3), 0
+                dp(2), 0, dp(2), 0
         );
 
         return params;
     }
 
     // =========================
-    // BAR BACKGROUND
+    // BUTTON STYLE
     // =========================
 
-    private GradientDrawable createBarBackground() {
+    private GradientDrawable createTileBackground() {
 
-        GradientDrawable shape = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{
-                        BAR_DARK,
-                        BAR_LIGHT,
-                        BAR_DARK
-                }
+        GradientDrawable shape = new GradientDrawable();
+
+        shape.setColor(DARK_PANEL);
+
+        shape.setCornerRadius(dp(9));
+
+        shape.setStroke(
+                dp(1),
+                Color.rgb(65, 105, 155)
         );
-
-        shape.setCornerRadius(dp(13));
 
         return shape;
     }
-
-    // =========================
-    // BOTTOM BUTTONS
-    // =========================
 
     private Button makeButton(String text) {
 
         Button button = new Button(this);
 
         button.setText(text);
-
         button.setTextSize(11);
+        button.setAllCaps(false);
 
         button.setTypeface(
-                Typeface.DEFAULT_BOLD
+                Typeface.DEFAULT,
+                Typeface.BOLD
         );
-
-        button.setAllCaps(false);
 
         button.setPadding(
                 dp(2), 0, dp(2), 0
         );
+
+        button.setTextColor(Color.WHITE);
 
         button.setBackground(
                 createTileBackground()
@@ -726,35 +722,11 @@ public class MainActivity extends Activity {
         return button;
     }
 
-    private GradientDrawable createTileBackground() {
-
-        GradientDrawable shape = new GradientDrawable();
-
-        shape.setColor(
-                darkMode
-                        ? TILE_DARK
-                        : Color.WHITE
-        );
-
-        shape.setCornerRadius(dp(10));
-
-        shape.setStroke(
-                dp(1),
-                darkMode
-                        ? Color.rgb(75, 110, 155)
-                        : Color.rgb(210, 220, 235)
-        );
-
-        return shape;
-    }
-
     private LinearLayout.LayoutParams buttonParams() {
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
-                        0,
-                        dp(48),
-                        1
+                        0, dp(48), 1
                 );
 
         params.setMargins(
@@ -780,8 +752,7 @@ public class MainActivity extends Activity {
 
                 .setNegativeButton("إلغاء", null)
 
-                .setPositiveButton(
-                        "مسح",
+                .setPositiveButton("مسح",
                         (dialog, which) -> {
 
                             if (web != null) {
@@ -796,8 +767,7 @@ public class MainActivity extends Activity {
                                     "تم مسح بيانات التصفح مع الاحتفاظ بتسجيل الدخول",
                                     Toast.LENGTH_LONG
                             ).show();
-                        }
-                )
+                        })
 
                 .show();
     }
@@ -858,8 +828,7 @@ public class MainActivity extends Activity {
                                             : "تم تعطيل قبول الكوكيز الجديدة",
                                     Toast.LENGTH_LONG
                             ).show();
-                        }
-                )
+                        })
 
                 .show();
     }
@@ -873,7 +842,7 @@ public class MainActivity extends Activity {
         darkMode = !darkMode;
 
         prefs.edit()
-                .putBoolean("dark", darkMode)
+                .putBoolean("dark_mode_v2", darkMode)
                 .apply();
 
         applyTheme();
@@ -883,10 +852,6 @@ public class MainActivity extends Activity {
 
         if (root == null) return;
 
-        int background = darkMode
-                ? DARK_PANEL
-                : Color.WHITE;
-
         int panel = darkMode
                 ? DARK_PANEL
                 : LIGHT_BACKGROUND;
@@ -895,11 +860,15 @@ public class MainActivity extends Activity {
                 ? Color.WHITE
                 : Color.rgb(35, 39, 45);
 
-        root.setBackgroundColor(background);
+        root.setBackgroundColor(
+                darkMode ? Color.rgb(15, 23, 36) : Color.WHITE
+        );
 
-        header.setBackground(createBarBackground());
+        header.setBackgroundColor(BAR_COLOR);
 
-        navigation.setBackground(createBarBackground());
+        navigation.setBackgroundColor(BAR_COLOR);
+
+        getWindow().setStatusBarColor(BAR_COLOR);
 
         if (subtitle != null) {
 
@@ -907,9 +876,6 @@ public class MainActivity extends Activity {
 
             subtitle.setTextColor(text);
         }
-
-        updateHeaderTiles(leftControls);
-        updateHeaderTiles(rightControls);
 
         for (int i = 0;
              i < navigation.getChildCount();
@@ -922,49 +888,11 @@ public class MainActivity extends Activity {
                 Button button = (Button) child;
 
                 button.setTextColor(
-                        darkMode
-                                ? Color.WHITE
-                                : BLUE
+                        darkMode ? Color.WHITE : BLUE
                 );
 
                 button.setBackground(
                         createTileBackground()
-                );
-            }
-        }
-    }
-
-    private void updateHeaderTiles(LinearLayout controls) {
-
-        if (controls == null) return;
-
-        for (int i = 0; i < controls.getChildCount(); i++) {
-
-            View tile = controls.getChildAt(i);
-
-            if (tile instanceof LinearLayout) {
-
-                LinearLayout layout = (LinearLayout) tile;
-
-                TextView caption =
-                        (TextView) layout.getChildAt(1);
-
-                int accent = Color.WHITE;
-
-                String label = caption.getText().toString();
-
-                if (label.equals("داكن")) {
-                    accent = Color.rgb(100, 190, 255);
-                } else if (label.equals("Bot")) {
-                    accent = Color.rgb(75, 220, 175);
-                } else if (label.equals("السلة")) {
-                    accent = Color.rgb(255, 105, 145);
-                } else if (label.equals("الكوكيز")) {
-                    accent = Color.rgb(255, 190, 90);
-                }
-
-                layout.setBackground(
-                        createHeaderTileBackground(accent)
                 );
             }
         }
