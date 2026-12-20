@@ -3,6 +3,9 @@ package com.abdo.fb;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -22,9 +25,17 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ProgressBar progress;
+    private LinearLayout root;
+    private LinearLayout header;
+    private LinearLayout bottomBar;
+
+    private boolean darkMode = false;
+    private boolean cookiesEnabled = true;
 
     private final int BLUE = Color.rgb(24, 119, 242);
     private final int DARK = Color.rgb(22, 29, 38);
+
+    private SharedPreferences prefs;
 
     private int dp(int value) {
         return (int) (value * getResources()
@@ -35,12 +46,17 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        CookieManager cookies = CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
+        prefs = getSharedPreferences("FbAbdo", MODE_PRIVATE);
+
+        darkMode = prefs.getBoolean("dark", false);
+        cookiesEnabled = prefs.getBoolean("cookies", true);
+
+        CookieManager.getInstance().setAcceptCookie(cookiesEnabled);
 
         createInterface();
 
-        cookies.setAcceptThirdPartyCookies(web, true);
+        CookieManager.getInstance()
+                .setAcceptThirdPartyCookies(web, cookiesEnabled);
 
         if (savedInstanceState != null) {
             if (web.restoreState(savedInstanceState) == null) {
@@ -53,39 +69,38 @@ public class MainActivity extends Activity {
 
     private void createInterface() {
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
 
         // Header
-        LinearLayout header = new LinearLayout(this);
+        header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(12), dp(16), dp(12));
+        header.setPadding(dp(12), dp(8), dp(12), dp(8));
         header.setBackgroundColor(DARK);
 
         TextView title = new TextView(this);
         title.setText("FB ABDO");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(27);
+        title.setTextSize(26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER_VERTICAL);
 
         header.addView(title, new LinearLayout.LayoutParams(
-                0, dp(52), 1
+                0, dp(48), 1
         ));
 
-        TextView logo = new TextView(this);
-        logo.setText("f");
-        logo.setTextSize(35);
-        logo.setTypeface(Typeface.DEFAULT_BOLD);
-        logo.setTextColor(BLUE);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackgroundColor(Color.WHITE);
+        TextView trash = new TextView(this);
+        trash.setText("🗑️");
+        trash.setTextSize(25);
+        trash.setGravity(Gravity.CENTER);
+        trash.setContentDescription("مسح بيانات التصفح");
 
-        header.addView(logo, new LinearLayout.LayoutParams(
+        header.addView(trash, new LinearLayout.LayoutParams(
                 dp(48), dp(48)
         ));
+
+        trash.setOnClickListener(v -> confirmClearData());
 
         root.addView(header);
 
@@ -95,7 +110,7 @@ public class MainActivity extends Activity {
         subtitle.setTextSize(14);
         subtitle.setTextColor(Color.DKGRAY);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(dp(8), dp(10), dp(8), dp(10));
+        subtitle.setPadding(dp(8), dp(9), dp(8), dp(9));
 
         root.addView(subtitle);
 
@@ -106,50 +121,26 @@ public class MainActivity extends Activity {
         );
 
         progress.setMax(100);
-        progress.setProgress(0);
 
         root.addView(progress, new LinearLayout.LayoutParams(
                 -1, dp(3)
         ));
 
-        // Navigation buttons
+        // Navigation
         LinearLayout navigation = new LinearLayout(this);
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setGravity(Gravity.CENTER);
-        navigation.setPadding(dp(5), dp(6), dp(5), dp(6));
         navigation.setBackgroundColor(Color.rgb(245, 247, 250));
 
-        Button back = new Button(this);
-        back.setText("رجوع");
-        back.setAllCaps(false);
+        Button back = makeButton("رجوع");
+        Button home = makeButton("الرئيسية");
+        Button refresh = makeButton("تحديث");
+        Button help = makeButton("2FA");
 
-        Button home = new Button(this);
-        home.setText("الرئيسية");
-        home.setAllCaps(false);
-
-        Button refresh = new Button(this);
-        refresh.setText("تحديث");
-        refresh.setAllCaps(false);
-
-        Button help = new Button(this);
-        help.setText("2FA");
-        help.setAllCaps(false);
-
-        navigation.addView(back, new LinearLayout.LayoutParams(
-                0, dp(45), 1
-        ));
-
-        navigation.addView(home, new LinearLayout.LayoutParams(
-                0, dp(45), 1
-        ));
-
-        navigation.addView(refresh, new LinearLayout.LayoutParams(
-                0, dp(45), 1
-        ));
-
-        navigation.addView(help, new LinearLayout.LayoutParams(
-                0, dp(45), 1
-        ));
+        navigation.addView(back, buttonParams());
+        navigation.addView(home, buttonParams());
+        navigation.addView(refresh, buttonParams());
+        navigation.addView(help, buttonParams());
 
         root.addView(navigation);
 
@@ -171,9 +162,9 @@ public class MainActivity extends Activity {
 
         web.setBackgroundColor(Color.WHITE);
 
-        CookieManager.getInstance().setAcceptCookie(true);
-        CookieManager.getInstance()
-                .setAcceptThirdPartyCookies(web, true);
+        CookieManager manager = CookieManager.getInstance();
+        manager.setAcceptCookie(cookiesEnabled);
+        manager.setAcceptThirdPartyCookies(web, cookiesEnabled);
 
         web.setWebViewClient(new WebViewClient() {
 
@@ -184,13 +175,10 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onPageFinished(
-                    WebView view, String url) {
-
+            public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
 
                 CookieManager.getInstance().flush();
-
                 progress.setVisibility(View.GONE);
             }
         });
@@ -207,109 +195,3 @@ public class MainActivity extends Activity {
                         newProgress < 100
                                 ? View.VISIBLE
                                 : View.GONE
-                );
-            }
-        });
-
-        root.addView(web, new LinearLayout.LayoutParams(
-                -1, 0, 1
-        ));
-
-        // Button actions
-        back.setOnClickListener(v -> {
-
-            if (web.canGoBack()) {
-                web.goBack();
-            } else {
-                Toast.makeText(
-                        this,
-                        "لا توجد صفحة سابقة",
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-        });
-
-        home.setOnClickListener(v -> {
-            web.loadUrl("https://www.facebook.com/");
-        });
-
-        refresh.setOnClickListener(v -> {
-            web.reload();
-        });
-
-        help.setOnClickListener(v -> {
-
-            new AlertDialog.Builder(this)
-                    .setTitle("المصادقة الثنائية 2FA")
-                    .setMessage(
-                            "يمكنك استخدام هذه المساعدة " +
-                            "لإعداد المصادقة الثنائية لحسابك.\n\n" +
-                            "افتح إعدادات الأمان في فيسبوك، " +
-                            "واتبع خطوات إعداد المصادقة الثنائية.\n\n" +
-                            "أدخل رموز التحقق بنفسك داخل " +
-                            "صفحة فيسبوك الرسمية."
-                    )
-                    .setPositiveButton("حسناً", null)
-                    .show();
-        });
-
-        setContentView(root);
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-
-        if (web != null) {
-            web.saveState(outState);
-        }
-    }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-
-        if (web != null) {
-            CookieManager.getInstance().flush();
-            web.onPause();
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-
-        if (web != null) {
-            web.onResume();
-        }
-    }
-
-    @Override
-    public void onBackPressed() {
-
-        if (web != null && web.canGoBack()) {
-            web.goBack();
-        } else {
-            new AlertDialog.Builder(this)
-                    .setTitle("FB ABDO")
-                    .setMessage("هل تريد الخروج من التطبيق؟")
-                    .setPositiveButton("خروج", (dialog, which) -> {
-                        finish();
-                    })
-                    .setNegativeButton("إلغاء", null)
-                    .show();
-        }
-    }
-
-    @Override
-    protected void onDestroy() {
-
-        if (web != null) {
-            web.stopLoading();
-            web.destroy();
-            web = null;
-        }
-
-        super.onDestroy();
-    }
-}
