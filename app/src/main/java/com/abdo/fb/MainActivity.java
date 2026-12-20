@@ -12,6 +12,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.MediaPlayer;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -50,17 +51,11 @@ public class MainActivity extends Activity {
     private static final String DEVELOPER_WHATSAPP =
             "https://wa.me/201102375386";
 
-    private static final String UPDATE_MESSAGE =
-            "مرحباً بك في إصدار جديد من تطبيق Fb Abdo 🎉\n\n" +
-            "✨ ما الجديد في هذا التحديث:\n\n" +
-            "🍪 زر الكوكيز أصبح ينسخ كوكيز الصفحة الحالية بضغطة واحدة.\n\n" +
-            "🆔 زر ID أصبح ينسخ رقم الأيدي الرقمي لحسابك تلقائياً (من الرابط أو الكوكيز).\n\n" +
-            "🔐 زر المصادقة 2FA يفتح الآن إعدادات الأمان داخل التطبيق للحساب المسجل.\n\n" +
-            "🛠️ تم إصلاح مشكلة صفحة \"Sorry, something went wrong\" عند فتح إعدادات الحساب.\n\n" +
-            "🛠️ تم إصلاح مشكلة الروابط العميقة fbapp:// التي كانت تظهر خطأ.\n\n" +
-            "🗑️ زر السلة الآن يمسح كل البيانات ويسجّل الخروج ويعيدك لصفحة تسجيل الدخول.\n\n" +
-            "🎨 تحسينات في التصميم: شريط علوي أكبر، حواف دائرية، ألوان أكثر حيوية.\n\n" +
-            "شكراً لاستخدامك التطبيق ❤️";
+    private static final String WELCOME_MESSAGE =
+            "صلي علي محمد 🤍\n\n" +
+            "اللهم صلِّ وسلم وبارك على سيدنا محمد، " +
+            "وعلى آله وصحبه أجمعين.\n\n" +
+            "شكراً لاستخدامك تطبيق Fb Abdo ❤️";
 
     private WebView web;
     private ProgressBar progress;
@@ -73,6 +68,8 @@ public class MainActivity extends Activity {
 
     private boolean darkMode = true;
     private boolean cookiesEnabled = true;
+
+    private MediaPlayer welcomePlayer;
 
     private final int BLUE = Color.rgb(24, 119, 242);
     private final int BAR_COLOR = Color.rgb(14, 24, 44);
@@ -112,34 +109,68 @@ public class MainActivity extends Activity {
             web.loadUrl(HOME_URL);
         }
 
-        showUpdateDialogIfNeeded();
+        showWelcomeDialogIfNeeded();
     }
 
     // ============================================================
-    // رسالة "صلي علي محمد" - مرة واحدة كل يوم
+    // رسالة الترحيب "صلي علي محمد" - مرة واحدة كل يوم
     // ============================================================
-    private void showUpdateDialogIfNeeded() {
+    private void showWelcomeDialogIfNeeded() {
 
         SimpleDateFormat sdf =
                 new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         String today = sdf.format(new Date());
 
-        String lastShownDate = prefs.getString("last_update_date", "");
+        String lastShownDate = prefs.getString("last_welcome_date", "");
 
         if (today.equals(lastShownDate)) {
             return;
         }
 
         prefs.edit()
-                .putString("last_update_date", today)
+                .putString("last_welcome_date", today)
                 .apply();
+
+        // تشغيل الصوت (اختياري - إذا الملف موجود)
+        playWelcomeSound();
 
         new AlertDialog.Builder(this)
                 .setTitle("صلي علي محمد")
-                .setMessage(UPDATE_MESSAGE)
+                .setMessage(WELCOME_MESSAGE)
                 .setCancelable(false)
-                .setPositiveButton("حسناً، شكراً 👍", null)
+                .setPositiveButton("حسناً 👍", (dialog, which) -> {
+                    stopWelcomeSound();
+                })
                 .show();
+    }
+
+    // تشغيل الصوت من res/raw/welcome_sound.mp3
+    private void playWelcomeSound() {
+        try {
+            int resId = getResources().getIdentifier(
+                    "welcome_sound", "raw", getPackageName()
+            );
+            if (resId != 0) {
+                welcomePlayer = MediaPlayer.create(this, resId);
+                if (welcomePlayer != null) {
+                    welcomePlayer.start();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void stopWelcomeSound() {
+        try {
+            if (welcomePlayer != null) {
+                if (welcomePlayer.isPlaying()) {
+                    welcomePlayer.stop();
+                }
+                welcomePlayer.release();
+                welcomePlayer = null;
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     private void createInterface() {
@@ -899,11 +930,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+
+        stopWelcomeSound();
+
         if (web != null) {
             CookieManager.getInstance().flush();
             web.destroy();
             web = null;
         }
+
         super.onDestroy();
     }
 }
