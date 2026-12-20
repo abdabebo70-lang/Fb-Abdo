@@ -38,8 +38,9 @@ public class MainActivity extends Activity {
     private static final String LOGIN_URL =
             "https://www.facebook.com/login";
 
-    private static final String TWO_FA_URL =
-            "https://www.facebook.com/security/2fac/setup/intro";
+    // صفحة الأمان العامة (تفتح داخل WebView بدون صفحة الخطأ)
+    private static final String SECURITY_URL =
+            "https://www.facebook.com/settings?tab=security";
 
     private static final String BOT_URL =
             "https://t.me/Opop4371_bot";
@@ -109,7 +110,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // ================= HEADER (مسافة 40dp فوقه) =================
+        // مسافة 40dp فوق الشريط
         View topSpace = new View(this);
         topSpace.setBackgroundColor(DARK_PANEL);
         root.addView(topSpace, new LinearLayout.LayoutParams(
@@ -602,7 +603,6 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // 1) التحقق من تسجيل الدخول أولاً
         if (!isLoggedIn()) {
             Toast.makeText(this,
                     "يرجى تسجيل الدخول إلى حسابك أولاً",
@@ -610,7 +610,6 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // 2) يجب أن نكون داخل صفحة فيسبوك
         String currentUrl = web.getUrl();
 
         if (!isFacebookUrl(currentUrl)) {
@@ -720,7 +719,7 @@ public class MainActivity extends Activity {
     }
 
     // ============================================================
-    // 2FA
+    // 2FA: يفتح داخل الـ WebView للحساب الحالي
     // ============================================================
     private void openTwoFactorSettings() {
 
@@ -747,25 +746,12 @@ public class MainActivity extends Activity {
             return;
         }
 
-        new AlertDialog.Builder(this)
-                .setTitle("المصادقة الثنائية 2FA")
-                .setMessage("سيتم فتح إعدادات 2FA في المتصفح الخارجي. أكمل الإعداد هناك ثم ارجع للتطبيق.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("فتح المتصفح",
-                        (dialog, which) -> {
-                            try {
-                                Intent intent = new Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(TWO_FA_URL)
-                                );
-                                startActivity(intent);
-                            } catch (Exception e) {
-                                Toast.makeText(this,
-                                        "تعذر فتح المتصفح",
-                                        Toast.LENGTH_LONG).show();
-                            }
-                        })
-                .show();
+        // فتح صفحة إعدادات الأمان داخل الـ WebView للحساب الحالي
+        web.loadUrl(SECURITY_URL);
+
+        Toast.makeText(this,
+                "جاري فتح إعدادات الأمان... اختر المصادقة الثنائية",
+                Toast.LENGTH_LONG).show();
     }
 
     // ============================================================
