@@ -2,21 +2,22 @@ package com.abdo.fb;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.os.Bundle;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
-import android.content.ClipboardManager;
-import android.content.ClipData;
-import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaPlayer;
+import android.net.Uri;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
@@ -28,28 +29,44 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
 
-    private static final String HOME_URL =
-            "https://www.facebook.com/";
+    // ============================================================
+    // إعدادات التحديث وقناة التلجرام (عدل هنا فقط)
+    // ============================================================
+    // رقم النسخة الحالية (زوده كل ما تنزل تحديث جديد)
+    private static final int CURRENT_APP_VERSION = 1;
 
-    private static final String LOGIN_URL =
-            "https://www.facebook.com/login";
+    // اسم قناتك على تلجرام بدون @ وبدون رابط
+    private static final String TELEGRAM_CHANNEL_USERNAME = "YOUR_CHANNEL_USERNAME";
 
-    private static final String SECURITY_URL =
-            "https://www.facebook.com/settings?tab=security";
+    // رابط القناة اللي هيتفتح للمستخدم
+    private static final String TELEGRAM_CHANNEL_URL =
+            "https://t.me/" + TELEGRAM_CHANNEL_USERNAME;
 
-    private static final String BOT_URL =
-            "https://t.me/Opop4371_bot";
+    // رابط فحص آخر بوستات القناة (تلقائي)
+    private static final String TELEGRAM_PREVIEW_URL =
+            "https://t.me/s/" + TELEGRAM_CHANNEL_USERNAME;
 
-    private static final String DEVELOPER_WHATSAPP =
-            "https://wa.me/201102375386";
+    private static final String HOME_URL = "https://www.facebook.com/";
+    private static final String LOGIN_URL = "https://www.facebook.com/login";
+    private static final String SECURITY_URL = "https://www.facebook.com/settings?tab=security";
+    private static final String BOT_URL = "https://t.me/Opop4371_bot";
+    private static final String DEVELOPER_WHATSAPP = "https://wa.me/201102375386";
+
+    private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
 
     private static final String WELCOME_MESSAGE =
             "صلي علي محمد 🤍\n\n" +
@@ -70,6 +87,7 @@ public class MainActivity extends Activity {
     private boolean cookiesEnabled = true;
 
     private MediaPlayer welcomePlayer;
+    private ValueCallback<Uri[]> filePathCallback;
 
     private final int BLUE = Color.rgb(24, 119, 242);
     private final int BAR_COLOR = Color.rgb(14, 24, 44);
@@ -80,8 +98,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
 
     private int dp(int value) {
-        return (int) (value *
-                getResources().getDisplayMetrics().density);
+        return (int) (value * getResources().getDisplayMetrics().density);
     }
 
     @Override
@@ -109,16 +126,106 @@ public class MainActivity extends Activity {
             web.loadUrl(HOME_URL);
         }
 
+        // فحص التحديثات أول ما التطبيق يفتح
+        checkForAppUpdate();
+
         showWelcomeDialogIfNeeded();
+    }
+
+    // ============================================================
+    // نظام التحديث الإجباري من قناة التلجرام
+    // ============================================================
+    private void checkForAppUpdate() {
+        new Thread(() -> {
+            try {
+                URL url = new URL(TELEGRAM_PREVIEW_URL);
+                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(8000);
+                conn.setRequestProperty(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
+                );
+
+                int responseCode = conn.getResponseCode();
+                if (responseCode != 200) {
+                    conn.disconnect();
+                    return;
+                }
+
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream())
+                );
+
+                StringBuilder html = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    html.append(line);
+                }
+                reader.close();
+                conn.disconnect();
+
+                // البحث عن آخر رقم نسخة مكتوب في القناة بالشكل #v2 أو #v3 ...
+                Pattern pattern = Pattern.compile("#v(\\d+)", Pattern.CASE_INSENSITIVE);
+                Matcher matcher = pattern.matcher(html.toString());
+
+                int latestVersion = CURRENT_APP_VERSION;
+                while (matcher.find()) {
+                    try {
+                        int found = Integer.parseInt(matcher.group(1));
+                        if (found > latestVersion) {
+                            latestVersion = found;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (latestVersion > CURRENT_APP_VERSION) {
+                    runOnUiThread(this::showForceUpdateDialog);
+                }
+
+            } catch (Exception ignored) {
+                // لو مفيش نت أو حصل خطأ يكمل التطبيق عادي
+            }
+        }).start();
+    }
+
+    private void showForceUpdateDialog() {
+        if (isFinishing()) return;
+
+        new AlertDialog.Builder(this)
+                .setTitle("تحديث إجباري 🔄")
+                .setMessage(
+                        "يوجد إصدار جديد من تطبيق Fb Abdo.\n\n" +
+                        "يرجى التحديث إلى أحدث نسخة من قناة التلجرام للاستمرار في استخدام التطبيق."
+                )
+                .setCancelable(false)
+                .setPositiveButton("الانتقال لقناة التلجرام", (dialog, which) -> {
+                    try {
+                        Intent intent = new Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(TELEGRAM_CHANNEL_URL)
+                        );
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(
+                                MainActivity.this,
+                                "تعذر فتح التلجرام",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                    // إعادة عرض الرسالة لو رجع للتطبيق بدون تحديث
+                    showForceUpdateDialog();
+                })
+                .show();
     }
 
     // ============================================================
     // رسالة الترحيب "صلي علي محمد" - مرة واحدة كل يوم
     // ============================================================
     private void showWelcomeDialogIfNeeded() {
-
-        SimpleDateFormat sdf =
-                new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         String today = sdf.format(new Date());
 
         String lastShownDate = prefs.getString("last_welcome_date", "");
@@ -127,11 +234,8 @@ public class MainActivity extends Activity {
             return;
         }
 
-        prefs.edit()
-                .putString("last_welcome_date", today)
-                .apply();
+        prefs.edit().putString("last_welcome_date", today).apply();
 
-        // تشغيل الصوت (اختياري - إذا الملف موجود)
         playWelcomeSound();
 
         new AlertDialog.Builder(this)
@@ -144,7 +248,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    // تشغيل الصوت من res/raw/welcome_sound.mp3
     private void playWelcomeSound() {
         try {
             int resId = getResources().getIdentifier(
@@ -184,7 +287,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // مسافة 40dp فوق الشريط
         View topSpace = new View(this);
         topSpace.setBackgroundColor(DARK_PANEL);
         root.addView(topSpace, new LinearLayout.LayoutParams(
@@ -224,7 +326,6 @@ public class MainActivity extends Activity {
         clearButton.setOnClickListener(v -> confirmClearBrowsingData());
         cookiesButton.setOnClickListener(v -> copyCookies());
 
-        // العنوان الملون: Fb Abdo
         LinearLayout title = new LinearLayout(this);
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER);
@@ -285,8 +386,10 @@ public class MainActivity extends Activity {
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(false);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(true);
 
         settings.setUserAgentString(
                 "Mozilla/5.0 (Linux; Android 13; SM-G991B) " +
@@ -304,7 +407,6 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-
                 if (url == null) return false;
 
                 if (!url.startsWith("http://") && !url.startsWith("https://")) {
@@ -364,6 +466,42 @@ public class MainActivity extends Activity {
                         newProgress < 100 ? View.VISIBLE : View.GONE
                 );
             }
+
+            @Override
+            public boolean onShowFileChooser(
+                    WebView webView,
+                    ValueCallback<Uri[]> filePathCallback,
+                    FileChooserParams fileChooserParams) {
+
+                if (MainActivity.this.filePathCallback != null) {
+                    MainActivity.this.filePathCallback.onReceiveValue(null);
+                }
+                MainActivity.this.filePathCallback = filePathCallback;
+
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+
+                if (fileChooserParams != null &&
+                        fileChooserParams.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+
+                Intent chooser = Intent.createChooser(intent, "اختر صورة");
+
+                try {
+                    startActivityForResult(chooser, FILE_CHOOSER_REQUEST_CODE);
+                    return true;
+                } catch (Exception e) {
+                    MainActivity.this.filePathCallback = null;
+                    Toast.makeText(
+                            MainActivity.this,
+                            "لا يوجد تطبيق لاختيار الصور",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                    return false;
+                }
+            }
         });
 
         root.addView(web, new LinearLayout.LayoutParams(
@@ -397,7 +535,38 @@ public class MainActivity extends Activity {
         applyTheme();
     }
 
-    // ============ خلفيات ============
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == FILE_CHOOSER_REQUEST_CODE) {
+            if (filePathCallback == null) return;
+
+            Uri[] results = null;
+
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    ClipData clipData = data.getClipData();
+                    int count = clipData.getItemCount();
+                    List<Uri> uris = new ArrayList<>();
+                    for (int i = 0; i < count; i++) {
+                        Uri uri = clipData.getItemAt(i).getUri();
+                        if (uri != null) {
+                            uris.add(uri);
+                        }
+                    }
+                    if (!uris.isEmpty()) {
+                        results = uris.toArray(new Uri[0]);
+                    }
+                } else if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                }
+            }
+
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
 
     private GradientDrawable createHeaderBackground() {
         GradientDrawable shape = new GradientDrawable(
@@ -521,8 +690,6 @@ public class MainActivity extends Activity {
         return params;
     }
 
-    // ============ دوال مساعدة ============
-
     private boolean isFacebookUrl(String url) {
         if (url == null || url.isEmpty()) return false;
 
@@ -591,231 +758,100 @@ public class MainActivity extends Activity {
         return null;
     }
 
-    // ============ زر ID ============
-
     private void copyFacebookId() {
-
         if (web == null) return;
 
         if (!isLoggedIn()) {
-            Toast.makeText(this,
+            Toast.makeText(
+                    this,
                     "يرجى تسجيل الدخول إلى حسابك أولاً",
-                    Toast.LENGTH_LONG).show();
+                    Toast.LENGTH_SHORT
+            ).show();
             return;
         }
 
-        String currentUrl = web.getUrl();
-        String facebookId = extractIdFromUrl(currentUrl);
+        String id = getCUserFromCookies();
 
-        if (facebookId != null) {
-            copyToClipboard("Facebook ID", facebookId);
-            Toast.makeText(this,
-                    "تم نسخ Facebook ID: " + facebookId,
-                    Toast.LENGTH_LONG).show();
-            return;
+        if (id != null && !id.isEmpty()) {
+            copyToClipboard("Facebook ID", id);
+            Toast.makeText(
+                    this,
+                    "تم نسخ الـ ID: " + id,
+                    Toast.LENGTH_LONG
+            ).show();
+        } else {
+            Toast.makeText(
+                    this,
+                    "تعذر استخراج الـ ID من الحساب",
+                    Toast.LENGTH_SHORT
+            ).show();
         }
-
-        String cUserId = getCUserFromCookies();
-        if (cUserId != null) {
-            copyToClipboard("Facebook ID", cUserId);
-            Toast.makeText(this,
-                    "تم نسخ Facebook ID: " + cUserId,
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        web.evaluateJavascript(
-                "(function(){" +
-                "  try {" +
-                "    var html = document.documentElement.innerHTML;" +
-                "    var patterns = [" +
-                "      /\"userID\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"profile_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"user_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"account_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"uid\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /facebook\\.com\\/profile\\.php\\?id=(\\d+)/," +
-                "      /fb:\\/\\/profile\\/(\\d+)/," +
-                "      /\"actor_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"entity_id\"\\s*:\\s*\"(\\d+)\"/," +
-                "      /\"identifier\"\\s*:\\s*\"(\\d+)\"/" +
-                "    ];" +
-                "    for (var i=0;i<patterns.length;i++){" +
-                "      var m = html.match(patterns[i]);" +
-                "      if (m && m[1]) return m[1];" +
-                "    }" +
-                "    var metas = document.querySelectorAll('meta');" +
-                "    for (var j=0;j<metas.length;j++){" +
-                "      var c = metas[j].getAttribute('content') || '';" +
-                "      var mm = c.match(/profile\\/(\\d+)/) || c.match(/profile\\.php\\?id=(\\d+)/);" +
-                "      if (mm && mm[1]) return mm[1];" +
-                "    }" +
-                "    var links = document.querySelectorAll('a[href*=\"profile.php?id=\"]');" +
-                "    for (var k=0;k<links.length;k++){" +
-                "      var href = links[k].getAttribute('href') || '';" +
-                "      var mm2 = href.match(/id=(\\d+)/);" +
-                "      if (mm2 && mm2[1]) return mm2[1];" +
-                "    }" +
-                "  } catch(e){}" +
-                "  return '';" +
-                "})()",
-                value -> {
-
-                    if (value == null) {
-                        Toast.makeText(this,
-                                "لم يتم العثور على ID رقمي",
-                                Toast.LENGTH_LONG).show();
-                        return;
-                    }
-
-                    String id = value.replace("\"", "").trim();
-
-                    if (id.matches("[0-9]+")) {
-                        copyToClipboard("Facebook ID", id);
-                        Toast.makeText(this,
-                                "تم نسخ Facebook ID: " + id,
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this,
-                                "لم يتم العثور على ID رقمي في الصفحة الحالية",
-                                Toast.LENGTH_LONG).show();
-                    }
-                }
-        );
     }
 
-    private String extractIdFromUrl(String url) {
+    private void openBot() {
         try {
-            if (url == null) return null;
-
-            Uri uri = Uri.parse(url);
-
-            String queryId = uri.getQueryParameter("id");
-            if (queryId != null && queryId.matches("[0-9]+")) {
-                return queryId;
-            }
-
-            String path = uri.getPath();
-            if (path != null) {
-                Matcher matcher = Pattern.compile(
-                        "^/([0-9]+)(/.*)?$"
-                ).matcher(path);
-                if (matcher.find()) {
-                    return matcher.group(1);
-                }
-            }
-        } catch (Exception ignored) {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(BOT_URL));
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذر فتح البوت", Toast.LENGTH_SHORT).show();
         }
-        return null;
     }
-
-    // ============ زر الكوكيز ============
-
-    private void copyCookies() {
-
-        if (web == null) {
-            Toast.makeText(this,
-                    "المتصفح غير جاهز",
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        if (!isLoggedIn()) {
-            Toast.makeText(this,
-                    "يرجى تسجيل الدخول إلى حسابك أولاً",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String currentUrl = web.getUrl();
-
-        if (!isFacebookUrl(currentUrl)) {
-            Toast.makeText(this,
-                    "يجب الدخول إلى صفحة فيسبوك أولاً لنسخ الكوكيز",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        CookieManager manager = CookieManager.getInstance();
-        manager.flush();
-
-        String cookies = manager.getCookie(currentUrl);
-
-        if (cookies == null || cookies.isEmpty()) {
-            cookies = manager.getCookie("https://www.facebook.com");
-        }
-
-        if (cookies == null || cookies.isEmpty()) {
-            Toast.makeText(this,
-                    "لا توجد كوكيز. سجّل الدخول أولاً ثم أعد المحاولة",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        copyToClipboard("Facebook Cookies", cookies);
-
-        int count = cookies.split(";").length;
-
-        Toast.makeText(this,
-                "تم نسخ كوكيز الصفحة (" + count + " كوكيز)",
-                Toast.LENGTH_LONG).show();
-    }
-
-    // ============ مسح البيانات والخروج ============
 
     private void confirmClearBrowsingData() {
-
         new AlertDialog.Builder(this)
-                .setTitle("مسح البيانات والخروج")
-                .setMessage("سيتم مسح الكوكيز وبيانات التصفح بالكامل وتسجيل خروجك من فيسبوك، ثم سيتم توجيهك لصفحة تسجيل الدخول. هل أنت متأكد؟")
+                .setTitle("مسح بيانات التصفح")
+                .setMessage("هل أنت متأكد من مسح الكوكيز والكاش وبيانات الجلسة؟ سيتم تسجيل الخروج من الحساب.")
+                .setPositiveButton("مسح", (dialog, which) -> clearBrowsingData())
                 .setNegativeButton("إلغاء", null)
-                .setPositiveButton("مسح وخروج", (dialog, which) -> {
-                    clearAllAndLogout();
-                })
                 .show();
     }
 
-    private void clearAllAndLogout() {
-
+    private void clearBrowsingData() {
         try {
             CookieManager cookieManager = CookieManager.getInstance();
             cookieManager.removeAllCookies(null);
             cookieManager.flush();
 
+            WebStorage.getInstance().deleteAllData();
+
             if (web != null) {
                 web.clearCache(true);
                 web.clearHistory();
                 web.clearFormData();
-                web.clearSslPreferences();
-                WebStorage.getInstance().deleteAllData();
-
-                web.loadUrl("about:blank");
-                web.loadUrl(LOGIN_URL);
+                web.loadUrl(HOME_URL);
             }
 
-            Toast.makeText(this,
-                    "تم مسح جميع البيانات وتسجيل الخروج",
-                    Toast.LENGTH_LONG).show();
-
+            Toast.makeText(this, "تم مسح البيانات بنجاح", Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
-            Toast.makeText(this,
-                    "حدث خطأ أثناء المسح",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "حدث خطأ أثناء المسح", Toast.LENGTH_SHORT).show();
         }
     }
 
-    // ============ روابط خارجية ============
-
-    private void openBot() {
+    private void copyCookies() {
         try {
-            startActivity(new Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(BOT_URL)
-            ));
+            CookieManager manager = CookieManager.getInstance();
+            manager.flush();
+
+            String cookies = manager.getCookie("https://www.facebook.com");
+
+            if (cookies == null || cookies.isEmpty()) {
+                Toast.makeText(
+                        this,
+                        "لا توجد كوكيز متاحة حالياً",
+                        Toast.LENGTH_SHORT
+                ).show();
+                return;
+            }
+
+            copyToClipboard("Facebook Cookies", cookies);
+            Toast.makeText(
+                    this,
+                    "تم نسخ الكوكيز بنجاح",
+                    Toast.LENGTH_SHORT
+            ).show();
+
         } catch (Exception e) {
-            Toast.makeText(this,
-                    "تعذر فتح Telegram",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر نسخ الكوكيز", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -827,79 +863,28 @@ public class MainActivity extends Activity {
             );
             startActivity(intent);
         } catch (Exception e) {
-            Toast.makeText(this,
-                    "تعذر فتح واتساب",
-                    Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر فتح واتساب", Toast.LENGTH_SHORT).show();
         }
     }
-
-    // ============ 2FA ============
 
     private void openTwoFactorSettings() {
-
-        if (web == null) {
-            Toast.makeText(this,
-                    "المتصفح غير جاهز",
-                    Toast.LENGTH_SHORT).show();
-            return;
+        if (web != null) {
+            web.loadUrl(SECURITY_URL);
         }
-
-        if (!isLoggedIn()) {
-            Toast.makeText(this,
-                    "يرجى تسجيل الدخول إلى حسابك أولاً",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        String currentUrl = web.getUrl();
-
-        if (!isFacebookUrl(currentUrl)) {
-            Toast.makeText(this,
-                    "يجب الدخول إلى صفحة فيسبوك أولاً لفتح إعدادات 2FA",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        web.loadUrl(SECURITY_URL);
-
-        Toast.makeText(this,
-                "جاري فتح إعدادات الأمان... اختر المصادقة الثنائية",
-                Toast.LENGTH_LONG).show();
     }
-
-    // ============ الثيم ============
 
     private void applyTheme() {
-
-        if (root == null) return;
-
-        root.setBackgroundColor(DARK_PANEL);
-
-        if (subtitle != null) {
-            subtitle.setBackgroundColor(DARK_PANEL);
-            subtitle.setTextColor(Color.rgb(200, 220, 255));
-        }
-
-        if (navigation != null) {
-            for (int i = 0; i < navigation.getChildCount(); i++) {
-                View child = navigation.getChildAt(i);
-                if (child instanceof Button) {
-                    Button button = (Button) child;
-                    button.setTextColor(Color.WHITE);
-                    button.setBackground(createTileBackground());
-                }
-            }
+        if (root != null) {
+            root.setBackgroundColor(darkMode ? DARK_PANEL : Color.WHITE);
         }
     }
-
-    // ============ دورة الحياة ============
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
         if (web != null) {
             web.saveState(outState);
         }
-        super.onSaveInstanceState(outState);
     }
 
     @Override
@@ -912,33 +897,11 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onPause() {
-        if (web != null) {
-            CookieManager.getInstance().flush();
-            web.onPause();
-        }
-        super.onPause();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (web != null) {
-            web.onResume();
-        }
-    }
-
-    @Override
     protected void onDestroy() {
-
         stopWelcomeSound();
-
         if (web != null) {
-            CookieManager.getInstance().flush();
             web.destroy();
-            web = null;
         }
-
         super.onDestroy();
     }
 }
